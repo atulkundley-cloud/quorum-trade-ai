@@ -445,7 +445,7 @@ async def manage_demo_funds(
 
     if payload.action == "ADD":
         paper.usdt_balance = round(paper.usdt_balance + usdt_delta, 6)
-        paper.starting_capital_inr = round(paper.starting_capital_inr + inr_delta, 2)
+        paper.initial_usdt_balance = round(paper.initial_usdt_balance + usdt_delta, 6)
     else:
         if paper.usdt_balance < usdt_delta:
             raise HTTPException(
@@ -453,7 +453,7 @@ async def manage_demo_funds(
                 detail=f"Insufficient Demo balance to withdraw ({round(paper.usdt_balance * rate, 2)} INR available).",
             )
         paper.usdt_balance = round(paper.usdt_balance - usdt_delta, 6)
-        paper.starting_capital_inr = round(max(0.0, paper.starting_capital_inr - inr_delta), 2)
+        paper.initial_usdt_balance = round(max(0.0, paper.initial_usdt_balance - usdt_delta), 6)
 
     db.commit()
     db.refresh(paper)
