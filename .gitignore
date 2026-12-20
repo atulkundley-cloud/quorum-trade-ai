@@ -16,5 +16,7 @@ out/
 # Environment
 .env
 .env.local
+.neon/
 backend/.env
 frontend/.env.local
+.neon

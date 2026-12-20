@@ -17,7 +17,7 @@ from app.db.models import (
     UserSubscription,
     WorkerHealth,
 )
-from app.db.session import Base, engine
+from app.db.session import Base, migration_engine as engine
 
 DEFAULT_AI_PROVIDERS = [
     ("gemini", "Google Gemini", "gemini-3.5-flash-lite"),

@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     """Centralized application settings. Branding and secrets are configurable via env."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", "../.env.local", ".env.local"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -27,6 +27,7 @@ class Settings(BaseSettings):
 
     # Database (Neon PostgreSQL in production; local SQLite fallback for quick dev/test)
     DATABASE_URL: str = "sqlite:///./quorumtrade_dev.db"
+    DATABASE_URL_UNPOOLED: str = ""
 
     # Binance Spot URLs
     BINANCE_LIVE_BASE_URL: str = "https://api.binance.com"
