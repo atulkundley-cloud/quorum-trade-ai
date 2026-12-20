@@ -622,7 +622,7 @@ async def place_manual_order(
 
 
 @router.get("/positions")
-def list_positions(
+async def list_positions(
     status: Optional[str] = None,
     mode: Optional[str] = None,
     current_user: User = Depends(get_current_user),
@@ -633,7 +633,64 @@ def list_positions(
     q = db.query(Position).filter(Position.user_id == current_user.id, Position.mode == active_mode)
     if status:
         q = q.filter(Position.status == status.upper())
-    return q.order_by(Position.opened_at.desc()).all()
+    rows = q.order_by(Position.opened_at.desc()).all()
+
+    rate = await get_live_usdinr_rate()
+    prices_map: Dict[str, float] = {}
+    if any(p.status == "OPEN" for p in rows):
+        try:
+            prices_map = await BinanceSpotClient(testnet=False, timeout=5.0).get_all_prices()
+        except Exception:
+            prices_map = {}
+
+    now_dt = datetime.now(timezone.utc)
+    out = []
+    for p in rows:
+        live_px = prices_map.get(p.symbol, p.current_price or p.entry_price)
+        if p.status == "OPEN" and is_multi_asset_symbol(p.symbol):
+            try:
+                live_px = (await MultiAssetMarketClient(timeout=4.0).get_ticker_summary(p.symbol))["price"]
+            except Exception:
+                pass
+        invested_usdt = round(p.entry_price * p.quantity, 6)
+        entry_fee_usdt = round(invested_usdt * 0.001, 6)
+        cost_basis_usdt = round(invested_usdt + entry_fee_usdt, 6)
+        current_value_usdt = round(live_px * p.quantity, 6)
+        est_exit_fee_usdt = round(current_value_usdt * 0.001, 6)
+        net_pnl_usdt = round(current_value_usdt - cost_basis_usdt - est_exit_fee_usdt, 6)
+        pnl_pct = round((net_pnl_usdt / cost_basis_usdt) * 100.0, 2) if cost_basis_usdt > 0 else 0.0
+        opened_dt = p.opened_at if p.opened_at.tzinfo else p.opened_at.replace(tzinfo=timezone.utc)
+        duration_secs = max(0, int((now_dt - opened_dt).total_seconds()))
+
+        out.append(
+            {
+                "id": p.id,
+                "user_id": p.user_id,
+                "mode": p.mode,
+                "symbol": p.symbol,
+                "side": p.side,
+                "quantity": p.quantity,
+                "entry_price": p.entry_price,
+                "current_price": live_px,
+                "stop_loss_price": p.stop_loss_price,
+                "take_profit_price": p.take_profit_price,
+                "status": p.status,
+                "opened_at": p.opened_at,
+                "closed_at": p.closed_at,
+                "invested_usdt": invested_usdt,
+                "invested_inr": round(invested_usdt * rate, 2),
+                "current_value_usdt": current_value_usdt,
+                "current_value_inr": round(current_value_usdt * rate, 2),
+                "cost_basis_usdt": cost_basis_usdt,
+                "estimated_exit_fee_usdt": est_exit_fee_usdt,
+                "unrealised_pnl_usdt": net_pnl_usdt,
+                "unrealised_pnl_inr": round(net_pnl_usdt * rate, 2),
+                "pnl_pct": pnl_pct,
+                "usdinr_rate": rate,
+                "duration_seconds": duration_secs,
+            }
+        )
+    return out
 
 
 @router.post("/positions/{position_id}/close")

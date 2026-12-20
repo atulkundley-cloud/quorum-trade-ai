@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { Sparkles } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import PriceChart from "@/components/PriceChart";
+import QuickAIRecommendModal from "@/components/QuickAIRecommendModal";
 import SymbolPicker from "@/components/SymbolPicker";
 import { useBinanceLiveStream } from "@/hooks/useBinanceLiveStream";
 import { apiFetch, formatINR, formatNum } from "@/lib/api";
@@ -10,6 +12,7 @@ import { apiFetch, formatINR, formatNum } from "@/lib/api";
 export default function LiveMarketPage() {
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [interval, setIntervalVal] = useState("1m");
+  const [quickOpen, setQuickOpen] = useState(false);
   const live = useBinanceLiveStream(symbol, interval, 240);
   const [summary, setSummary] = useState<any>(null);
   const [side, setSide] = useState<"BUY" | "SELL">("BUY");
@@ -151,8 +154,8 @@ export default function LiveMarketPage() {
               </div>
             )}
           </div>
-          <div className="flex gap-1">
-            {["1m", "5m", "15m"].map((tf) => (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {["1m", "3m", "5m", "15m"].map((tf) => (
               <button
                 key={tf}
                 onClick={() => setIntervalVal(tf)}
@@ -163,8 +166,24 @@ export default function LiveMarketPage() {
                 {tf}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setQuickOpen(true)}
+              className="ml-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-gradient-to-r from-[#1e9d87] to-[#287fc5] text-xs font-bold text-white"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              QUICK AI RECOMMENDATION
+            </button>
           </div>
         </div>
+
+        <QuickAIRecommendModal
+          open={quickOpen}
+          initialSymbol={symbol}
+          initialTimeframe={(["1m", "3m", "5m", "15m"].includes(interval) ? interval : "1m") as any}
+          onClose={() => setQuickOpen(false)}
+          onTradeExecuted={loadSummary}
+        />
 
         {live.error && <div className="p-3 rounded bg-rose-950/60 border border-rose-800 text-xs text-rose-300">{live.error}</div>}
 

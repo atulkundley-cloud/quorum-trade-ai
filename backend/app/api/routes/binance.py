@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, record_audit_log
 from app.core.security import decrypt_secret, encrypt_secret, mask_secret
-from app.db.models import BinanceConnection, User
+from app.db.models import AIConsensus, BinanceConnection, User
 from app.db.session import get_db
 from app.schemas.trading import BinanceConnectionCreate, BinanceConnectionResponse
 from app.services.binance.client import BinanceSpotClient
@@ -232,6 +232,50 @@ async def list_all_spot_symbols(
         return {"total": len(combined), "symbols": combined[: max(1, min(limit, 500))]}
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Failed to fetch market symbols: {exc}")
+
+
+@router.get("/movers")
+async def get_market_movers(
+    quote: str = "USDT",
+    q: str = "",
+    sort_by: str = "pct_change",
+    timeframe: str = "1m",
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return Top 5 Gainers, Losers, High Fluctuation, High Volume & Scalping Opportunities."""
+    try:
+        data = await MarketScannerService().get_market_movers(
+            quote=quote,
+            search=q,
+            sort_by=sort_by,
+            timeframe=timeframe,
+        )
+        # Attach real latest AI consensus (never fabricate!) for scalping opportunities
+        for opp in data.get("scalping_opportunities", []):
+            cons = (
+                db.query(AIConsensus)
+                .filter(AIConsensus.user_id == current_user.id, AIConsensus.symbol == opp["symbol"])
+                .order_by(AIConsensus.created_at.desc())
+                .first()
+            )
+            if cons:
+                opp["ai_consensus"] = {
+                    "final_decision": cons.final_decision,
+                    "unanimous": cons.unanimous,
+                    "approved_for_risk": cons.approved_for_risk,
+                    "gemini": cons.gemini_decision,
+                    "deepseek": cons.deepseek_decision,
+                    "openai": cons.openai_decision,
+                    "anthropic": cons.anthropic_decision,
+                    "meta": cons.meta_decision,
+                    "created_at": cons.created_at,
+                }
+            else:
+                opp["ai_consensus"] = None
+        return data
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Market movers error: {exc}")
 
 
 @router.get("/scanner")

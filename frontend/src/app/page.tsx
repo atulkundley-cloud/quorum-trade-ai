@@ -8,12 +8,16 @@ import {
   Clock,
   Cpu,
   RefreshCw,
+  Sparkles,
   TrendingUp,
   Wallet,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import LiveOpenPositions from "@/components/LiveOpenPositions";
 import PriceChart from "@/components/PriceChart";
+import QuickAIRecommendModal from "@/components/QuickAIRecommendModal";
 import SymbolPicker from "@/components/SymbolPicker";
+import TopMarketMovers from "@/components/TopMarketMovers";
 import { useBinanceLiveStream } from "@/hooks/useBinanceLiveStream";
 import { apiFetch, formatINR, formatNum } from "@/lib/api";
 
@@ -22,6 +26,10 @@ export default function DashboardPage() {
   const [recentTrades, setRecentTrades] = useState<any[]>([]);
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState("1m");
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickSymbol, setQuickSymbol] = useState("BTCUSDT");
+  const [quickTf, setQuickTf] = useState<"1m" | "3m" | "5m" | "15m">("1m");
+  const [quickAutoRun, setQuickAutoRun] = useState(false);
   const live = useBinanceLiveStream(symbol, timeframe, 240);
 
   const loadAll = () => {
@@ -58,6 +66,19 @@ export default function DashboardPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
+              onClick={() => {
+                setQuickSymbol(symbol);
+                setQuickTf((["1m", "3m", "5m", "15m"].includes(timeframe) ? timeframe : "1m") as any);
+                setQuickAutoRun(false);
+                setQuickOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[9px] bg-gradient-to-r from-[#1e9d87] to-[#287fc5] text-[11px] font-bold text-white shadow-[0_6px_22px_rgba(28,156,135,0.35)] hover:opacity-95"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              QUICK AI RECOMMENDATION
+            </button>
+            <button
               onClick={loadAll}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[9px] border border-[#2a405c] bg-[#14243a] hover:border-[#5c88ae] text-[11px] text-[#cfe0f4] transition-all"
             >
@@ -66,9 +87,9 @@ export default function DashboardPage() {
             </button>
             <Link
               href="/ai-monitor"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[9px] bg-gradient-to-r from-[#1e9d87] to-[#287fc5] text-[11px] font-semibold text-white shadow-[0_6px_22px_rgba(28,156,135,0.35)]"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[9px] border border-[#2a405c] bg-[#14243a] hover:border-[#54f0bd] text-[11px] font-semibold text-[#cfe0f4]"
             >
-              <Cpu className="w-3.5 h-3.5" />
+              <Cpu className="w-3.5 h-3.5 text-[#54f0bd]" />
               AI Consensus
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
@@ -390,7 +411,29 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
+
+        {/* Live Open Trades & Real-Time Net Unrealized P&L */}
+        <LiveOpenPositions compact onPositionsChanged={loadAll} />
+
+        {/* Top 5 Market Movers & Scalping Opportunities */}
+        <TopMarketMovers
+          onQuickAnalyze={(sym, tf) => {
+            setQuickSymbol(sym);
+            setQuickTf(tf);
+            setQuickAutoRun(true);
+            setQuickOpen(true);
+          }}
+        />
       </div>
+
+      <QuickAIRecommendModal
+        open={quickOpen}
+        initialSymbol={quickSymbol}
+        initialTimeframe={quickTf}
+        autoRun={quickAutoRun}
+        onClose={() => setQuickOpen(false)}
+        onTradeExecuted={loadAll}
+      />
     </AppShell>
   );
 }

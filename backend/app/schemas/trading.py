@@ -131,7 +131,7 @@ class TradingSettingsUpdate(BaseModel):
     trading_mode: Optional[Literal["PAPER", "BACKTEST", "LIVE"]] = None
     supported_pairs: Optional[List[str]] = None
     auto_scan_all_market: Optional[bool] = None
-    primary_timeframe: Optional[Literal["1m", "5m", "15m"]] = None
+    primary_timeframe: Optional[Literal["1m", "3m", "5m", "15m"]] = None
     custom_ai_instructions: Optional[str] = Field(default=None, max_length=2000)
     usdt_inr_rate: Optional[float] = Field(default=None, gt=0)
     telegram_enabled: Optional[bool] = None
@@ -203,4 +203,9 @@ class ManualOrderRequest(BaseModel):
     stop_loss: Optional[float] = Field(default=None, gt=0)
     take_profit: Optional[float] = Field(default=None, gt=0)
     confirm_live: bool = False
+
+
+class QuickRecommendRequest(BaseModel):
+    symbol: str = Field(min_length=3, max_length=25)
+    timeframe: Literal["1m", "3m", "5m", "15m"] = "1m"
     reason: Optional[str] = None
