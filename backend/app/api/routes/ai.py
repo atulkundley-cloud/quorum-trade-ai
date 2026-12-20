@@ -524,15 +524,28 @@ async def quick_ai_recommendation(
     rr_ratio = round(r_cfg.min_reward_to_risk, 2)
 
     if consensus.approved_for_risk:
-        strat_res = strat_engine.validate(
-            direction=consensus.final_decision,
-            primary_ind=ind_tf,
-            htf_5m_ind=ind_5m,
-            htf_15m_ind=ind_15m,
-            atr_sl_multiplier=r_cfg.atr_stop_loss_multiplier,
-            min_net_rr=r_cfg.min_reward_to_risk,
-            held_base_qty=held_qty,
-        )
+        if getattr(u_set, "strategy_enabled", True):
+            strat_res = strat_engine.validate(
+                direction=consensus.final_decision,
+                primary_ind=ind_tf,
+                htf_5m_ind=ind_5m,
+                htf_15m_ind=ind_15m,
+                atr_sl_multiplier=r_cfg.atr_stop_loss_multiplier,
+                min_net_rr=r_cfg.min_reward_to_risk,
+                held_base_qty=held_qty,
+            )
+        else:
+            from app.services.strategy.engine import StrategyValidationResult
+            can_dir = consensus.final_decision != "SELL" or held_qty > 0
+            strat_res = StrategyValidationResult(
+                approved=can_dir,
+                direction=consensus.final_decision if can_dir else "NO_TRADE",
+                reason="AI-only mode (strategy filter OFF)." if can_dir else "SELL rejected: no Spot asset held.",
+                net_rr_ratio=max(r_cfg.min_reward_to_risk, 1.5),
+                stop_loss_price=sl_px,
+                take_profit_price=t1_px,
+                checks={"strategy_bypassed": True},
+            )
         strat_ok = strat_res.approved
         rr_ratio = strat_res.net_rr_ratio or rr_ratio
         if not strat_res.approved:

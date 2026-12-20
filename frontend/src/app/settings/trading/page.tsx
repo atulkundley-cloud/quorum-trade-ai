@@ -33,6 +33,7 @@ export default function TradingSettingsPage() {
         body: JSON.stringify({
           trading_mode: settings.trading_mode,
           primary_timeframe: settings.primary_timeframe,
+          strategy_enabled: settings.strategy_enabled !== false,
           usdt_inr_rate: Number(settings.usdt_inr_rate),
           supported_pairs: pairsText.split(",").map((x) => x.trim().toUpperCase()).filter(Boolean),
           auto_scan_all_market: Boolean(settings.auto_scan_all_market),
@@ -94,6 +95,7 @@ export default function TradingSettingsPage() {
                 className="w-full px-3 py-2 rounded bg-[#090d14] border border-slate-700 text-slate-100"
               >
                 <option value="1m">1 Minute (with 5m & 15m HTF)</option>
+                <option value="3m">3 Minutes</option>
                 <option value="5m">5 Minutes</option>
                 <option value="15m">15 Minutes</option>
               </select>
@@ -121,6 +123,20 @@ export default function TradingSettingsPage() {
           </div>
 
           <div className="border-t border-slate-800 pt-4 space-y-3">
+            <label className="flex items-start gap-2 text-slate-200 font-medium">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={settings.strategy_enabled !== false}
+                onChange={(e) => setSettings({ ...settings, strategy_enabled: e.target.checked })}
+              />
+              <span>
+                Enable Technical Strategy Filter (EMA / RSI / MACD / Volume / Net R:R)
+                <span className="block text-[11px] font-normal text-slate-400">
+                  Turn OFF to execute trades based purely on unanimous AI decisions (Risk Engine limits still apply).
+                </span>
+              </span>
+            </label>
             <label className="flex items-center gap-2 text-slate-200 font-medium">
               <input
                 type="checkbox"

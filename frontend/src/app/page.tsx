@@ -105,10 +105,17 @@ export default function DashboardPage() {
             glow="#54f0bd"
             value={formatINR(summary?.portfolio_value_inr)}
             foot={
-              <>
-                <span className="text-[#54f0bd]">{summary?.account_label || "Demo Wallet"}</span>
-                <span className="text-[#8294ad]"> · Avail {formatINR(summary?.available_capital_inr)}</span>
-              </>
+              <span className="flex items-center justify-between gap-2">
+                <span className="truncate">
+                  <span className="text-[#54f0bd]">{summary?.account_label || "Demo Wallet"}</span>
+                  <span className="text-[#8294ad]"> · Avail {formatINR(summary?.available_capital_inr)}</span>
+                </span>
+                {summary?.selected_wallet !== "BINANCE" && (
+                  <Link href="/paper-trading" className="text-[10px] font-semibold text-[#54f0bd] hover:underline shrink-0">
+                    + Funds
+                  </Link>
+                )}
+              </span>
             }
           />
           <StatCard

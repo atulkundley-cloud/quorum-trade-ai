@@ -33,6 +33,7 @@ from app.db.models import (
 from app.db.session import get_db
 from app.schemas.trading import (
     BacktestRequest,
+    DemoFundRequest,
     EmergencyActionRequest,
     LiveActivationRequest,
     ManualOrderRequest,
@@ -423,6 +424,57 @@ def switch_account_type(
         record_audit_log(db, current_user.id, "SWITCH_TO_BINANCE_WALLET", "user_settings", str(s.id), request=request)
         return {"ok": True, "selected_wallet": "BINANCE", "trading_mode": s.trading_mode}
     raise HTTPException(status_code=400, detail="account_type must be DEMO or BINANCE.")
+
+
+@router.post("/paper/funds")
+async def manage_demo_funds(
+    payload: DemoFundRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Add or withdraw virtual funds in Demo (Paper) Wallet using INR (default) or USDT."""
+    paper = db.query(PaperTradingRecord).filter(PaperTradingRecord.user_id == current_user.id).first()
+    if not paper:
+        provision_user_defaults(db, current_user)
+        paper = db.query(PaperTradingRecord).filter(PaperTradingRecord.user_id == current_user.id).first()
+
+    rate = await get_live_usdinr_rate()
+    usdt_delta = round(payload.amount / rate, 6) if payload.currency == "INR" else round(payload.amount, 6)
+    inr_delta = round(payload.amount, 2) if payload.currency == "INR" else round(payload.amount * rate, 2)
+
+    if payload.action == "ADD":
+        paper.usdt_balance = round(paper.usdt_balance + usdt_delta, 6)
+        paper.starting_capital_inr = round(paper.starting_capital_inr + inr_delta, 2)
+    else:
+        if paper.usdt_balance < usdt_delta:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Insufficient Demo balance to withdraw ({round(paper.usdt_balance * rate, 2)} INR available).",
+            )
+        paper.usdt_balance = round(paper.usdt_balance - usdt_delta, 6)
+        paper.starting_capital_inr = round(max(0.0, paper.starting_capital_inr - inr_delta), 2)
+
+    db.commit()
+    db.refresh(paper)
+    record_audit_log(
+        db,
+        current_user.id,
+        f"DEMO_{payload.action}_FUNDS",
+        "paper_trading",
+        str(paper.id),
+        details={"amount": payload.amount, "currency": payload.currency, "usdt_delta": usdt_delta},
+        request=request,
+    )
+    return {
+        "ok": True,
+        "action": payload.action,
+        "amount": payload.amount,
+        "currency": payload.currency,
+        "usdt_balance": paper.usdt_balance,
+        "inr_equivalent": round(paper.usdt_balance * rate, 2),
+        "usdt_inr_rate": rate,
+    }
 
 
 @router.post("/manual/order")

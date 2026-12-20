@@ -60,6 +60,7 @@ class UserSettings(Base):
     supported_pairs = Column(JSON, default=lambda: ["BTCUSDT", "ETHUSDT", "SOLUSDT"], nullable=False)
     auto_scan_all_market = Column(Boolean, default=True, nullable=False)
     primary_timeframe = Column(String(10), default="1m", nullable=False)
+    strategy_enabled = Column(Boolean, default=True, nullable=False)
     custom_ai_instructions = Column(Text, nullable=True)
     usdt_inr_rate = Column(Float, default=85.0, nullable=False)
     usdt_inr_source = Column(String(50), default="manual_verified", nullable=False)

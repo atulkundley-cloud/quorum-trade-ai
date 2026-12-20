@@ -508,15 +508,43 @@ class TradingWorkerEngine:
         )
         held_qty = open_pos_for_symbol.quantity if open_pos_for_symbol else 0.0
 
-        strat_res = strat_engine.validate(
-            direction=consensus.final_decision,
-            primary_ind=ind_1m,
-            htf_5m_ind=ind_5m,
-            htf_15m_ind=ind_15m,
-            atr_sl_multiplier=risk_cfg.atr_stop_loss_multiplier,
-            min_net_rr=risk_cfg.min_reward_to_risk,
-            held_base_qty=held_qty,
-        )
+        if getattr(settings, "strategy_enabled", True):
+            strat_res = strat_engine.validate(
+                direction=consensus.final_decision,
+                primary_ind=ind_1m,
+                htf_5m_ind=ind_5m,
+                htf_15m_ind=ind_15m,
+                atr_sl_multiplier=risk_cfg.atr_stop_loss_multiplier,
+                min_net_rr=risk_cfg.min_reward_to_risk,
+                held_base_qty=held_qty,
+            )
+        else:
+            from app.services.strategy.engine import StrategyValidationResult
+            close_px = ind_1m["close"]
+            atr_val = ind_1m["atr_14"] or (close_px * 0.0025)
+            sl_d = max(atr_val * risk_cfg.atr_stop_loss_multiplier, close_px * 0.002)
+            rr_tgt = max(risk_cfg.min_reward_to_risk, 1.5)
+            if consensus.final_decision == "SELL":
+                can_sell = held_qty > 0
+                strat_res = StrategyValidationResult(
+                    approved=can_sell,
+                    direction="SELL" if can_sell else "NO_TRADE",
+                    reason="AI-only mode (strategy filter OFF)." if can_sell else "SELL rejected: no Spot asset held.",
+                    net_rr_ratio=rr_tgt,
+                    stop_loss_price=round(close_px + sl_d, 6),
+                    take_profit_price=round(close_px - sl_d * rr_tgt, 6),
+                    checks={"strategy_bypassed": True, "holds_asset": can_sell},
+                )
+            else:
+                strat_res = StrategyValidationResult(
+                    approved=True,
+                    direction="BUY",
+                    reason="AI-only mode (strategy filter OFF).",
+                    net_rr_ratio=rr_tgt,
+                    stop_loss_price=round(close_px - sl_d, 6),
+                    take_profit_price=round(close_px + sl_d * rr_tgt, 6),
+                    checks={"strategy_bypassed": True},
+                )
 
         sig_row = TradingSignal(
             user_id=user.id,

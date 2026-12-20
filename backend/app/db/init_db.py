@@ -63,6 +63,7 @@ def init_db() -> None:
         "ALTER TABLE users ADD COLUMN reset_token_hash VARCHAR(128)",
         "ALTER TABLE users ADD COLUMN reset_token_expires DATETIME",
         "ALTER TABLE user_settings ADD COLUMN custom_ai_instructions TEXT",
+        "ALTER TABLE user_settings ADD COLUMN strategy_enabled BOOLEAN NOT NULL DEFAULT TRUE",
     ):
         try:
             with engine.begin() as conn:
