@@ -156,8 +156,68 @@ export default function TopMarketMovers({
         ))}
       </div>
 
-      {/* Table */}
-      <div className="overflow-x-auto">
+      {/* Mobile Vertically Stacked Cards (Zero Horizontal Overflow) */}
+      <div className="md:hidden space-y-2.5">
+        {rows.length === 0 && (
+          <div className="py-5 text-center text-xs text-[#7f93ad]">
+            {loading ? "Loading live market rankings..." : "No matching instruments found."}
+          </div>
+        )}
+        {rows.map((r) => {
+          const tick = ticks[r.symbol];
+          const livePx = tick ? tick.price : r.price;
+          const prevPx = tick ? tick.prevPrice : livePx;
+          const pct24 = tick && tick.change24hPct ? tick.change24hPct : r.change_24h_pct;
+          return (
+            <div key={r.symbol} className="rounded-xl border border-[#25364d] bg-[#090d14] p-3 space-y-2 tabular-nums">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-bold text-sm text-[#edf5ff] truncate">{r.symbol}</div>
+                  <div className="text-[10px] text-[#8294ad]">
+                    {tab === "scalping" ? `${r.setup_bias} · Score ${r.score}` : `Vol $${formatNum((tick?.quoteVolume || r.quote_volume || 0) / 1_000_000, 2)}M · Range ${formatNum(r.range_pct || 0, 2)}%`}
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div
+                    className={`text-sm font-bold ${
+                      livePx > prevPx ? "text-[#54f0bd]" : livePx < prevPx ? "text-[#ff718e]" : "text-[#edf5ff]"
+                    }`}
+                  >
+                    {formatINR(livePx * rate)}
+                  </div>
+                  <div className={`text-[10px] font-semibold ${pct24 >= 0 ? "text-[#54f0bd]" : "text-[#ff718e]"}`}>
+                    ${livePx < 10 ? formatNum(livePx, 4) : formatNum(livePx, 2)} · {pct24 >= 0 ? "+" : ""}{formatNum(pct24, 2)}%
+                  </div>
+                </div>
+              </div>
+              {tab !== "scalping" ? (
+                <div className="flex items-center justify-between text-[10px] text-[#8294ad]">
+                  <span>1m: <strong className={r.change_1m_pct >= 0 ? "text-[#54f0bd]" : "text-[#ff718e]"}>{formatNum(r.change_1m_pct, 2)}%</strong></span>
+                  <span>5m: <strong className={r.change_5m_pct >= 0 ? "text-[#54f0bd]" : "text-[#ff718e]"}>{formatNum(r.change_5m_pct, 2)}%</strong></span>
+                  <span>15m: <strong className={r.change_15m_pct >= 0 ? "text-[#54f0bd]" : "text-[#ff718e]"}>{formatNum(r.change_15m_pct, 2)}%</strong></span>
+                </div>
+              ) : (
+                <div className="text-[10px] text-[#8294ad] flex flex-wrap gap-x-3">
+                  <span>SL: <strong className="text-[#ff718e]">${formatNum(r.potential_sl, 4)}</strong></span>
+                  <span>TP: <strong className="text-[#54f0bd]">${formatNum(r.potential_tp, 4)}</strong></span>
+                  <span>R:R <strong className="text-[#edf5ff]">{formatNum(r.rr_ratio, 1)}R</strong></span>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => onQuickAnalyze(r.symbol, timeframe)}
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#14243a] border border-[#2a405c] hover:border-[#54f0bd] text-xs font-semibold text-[#54f0bd]"
+              >
+                <Cpu className="w-3.5 h-3.5" />
+                QUICK ANALYZE
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden md:block overflow-x-auto">
         {tab !== "scalping" ? (
           <table className="w-full text-xs text-left tabular-nums">
             <thead className="text-[10px] uppercase tracking-wider text-[#8294ad] border-b border-[#25364d]">

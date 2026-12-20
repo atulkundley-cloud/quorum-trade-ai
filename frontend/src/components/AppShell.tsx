@@ -15,9 +15,11 @@ import {
   Play,
   ShieldAlert,
   TrendingUp,
+  User as UserIcon,
   Wallet,
   X,
 } from "lucide-react";
+import PwaInstallBanner from "@/components/PwaInstallBanner";
 import { BRANDING, NAV_ITEMS } from "@/config/branding";
 import { apiFetch, clearToken, getToken } from "@/lib/api";
 
@@ -273,18 +275,19 @@ export default function AppShell({ children, title }: AppShellProps) {
           </div>
         </header>
 
-        <main className="flex-1 max-w-[1640px] w-full mx-auto px-3.5 sm:px-6 md:px-8 py-6 pb-24 lg:pb-10">
+        <main className="flex-1 max-w-[1640px] w-full mx-auto px-3 sm:px-6 md:px-8 py-4 sm:py-6 pb-24 lg:pb-10 overflow-x-hidden">
+          <PwaInstallBanner />
           {children}
         </main>
 
-        {/* Sticky Mobile Bottom Nav */}
-        <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#080f1bf2] backdrop-blur-xl border-t border-[#1b2b40] px-2 py-1.5 flex items-center justify-around">
+        {/* Sticky Mobile Bottom Nav (Safe-Area Aware) */}
+        <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#080f1bf5] backdrop-blur-xl border-t border-[#1b2b40] px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] flex items-center justify-around">
           {[
-            { label: "Overview", href: "/", icon: Home },
-            { label: "Market", href: "/market", icon: TrendingUp },
-            { label: "AI", href: "/ai-monitor", icon: Bot },
-            { label: "Trades", href: "/positions", icon: Layers },
-            { label: "Analytics", href: "/analytics", icon: BarChart3 },
+            { label: "Home", href: "/", icon: Home },
+            { label: "Markets", href: "/market", icon: TrendingUp },
+            { label: "AI Signals", href: "/ai-monitor", icon: Bot },
+            { label: "Open Trades", href: "/positions", icon: Layers },
+            { label: "Profile", href: "/profile", icon: UserIcon },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = pathname === tab.href;
@@ -292,12 +295,12 @@ export default function AppShell({ children, title }: AppShellProps) {
               <Link
                 key={tab.href}
                 href={tab.href}
-                className={`flex flex-col items-center justify-center min-w-[56px] py-1 rounded-lg text-[10px] font-medium transition-colors ${
+                className={`flex flex-col items-center justify-center min-w-[54px] py-1 px-1 rounded-lg text-[10px] font-medium transition-colors ${
                   active ? "text-[#54f0bd]" : "text-[#8294ad] hover:text-white"
                 }`}
               >
                 <Icon className="w-4 h-4 mb-0.5" />
-                <span>{tab.label}</span>
+                <span className="truncate max-w-[64px]">{tab.label}</span>
               </Link>
             );
           })}

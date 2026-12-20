@@ -24,6 +24,7 @@ export default function LiveOpenPositions({
   const [positions, setPositions] = useState<any[]>([]);
   const [nowMs, setNowMs] = useState<number>(Date.now());
   const [closingId, setClosingId] = useState<number | null>(null);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
 
   const load = () => {
     apiFetch<any[]>("/api/positions?status=OPEN").then(setPositions).catch(() => {});
@@ -83,7 +84,80 @@ export default function LiveOpenPositions({
         )}
       </div>
 
-      <div className="overflow-x-auto">
+      {/* Mobile Expandable Cards (Zero Horizontal Scroll) */}
+      <div className="md:hidden space-y-2.5">
+        {positions.length === 0 && (
+          <div className="py-5 text-center text-xs text-[#7f93ad]">
+            No open trades right now. Open positions will stream live prices and net unrealized P&amp;L here.
+          </div>
+        )}
+        {positions.map((p) => {
+          const tick = ticks[p.symbol];
+          const livePx = tick ? tick.price : p.current_price;
+          const prevPx = tick ? tick.prevPrice : livePx;
+          const rate = p.usdinr_rate || 92.31;
+          const investedUsdt = p.invested_usdt ?? p.entry_price * p.quantity;
+          const costBasisUsdt = p.cost_basis_usdt ?? investedUsdt * 1.001;
+          const currentValueUsdt = livePx * p.quantity;
+          const estExitFeeUsdt = currentValueUsdt * 0.001;
+          const netPnlUsdt = currentValueUsdt - costBasisUsdt - estExitFeeUsdt;
+          const netPnlInr = netPnlUsdt * rate;
+          const pnlPct = costBasisUsdt > 0 ? (netPnlUsdt / costBasisUsdt) * 100 : 0;
+          const openedMs = new Date(p.opened_at).getTime();
+          const durSecs = Math.max(0, Math.floor((nowMs - openedMs) / 1000));
+          const isOpen = expandedId === p.id;
+
+          return (
+            <div key={p.id} className="rounded-xl border border-[#25364d] bg-[#090d14] p-3 space-y-2 tabular-nums">
+              <div
+                onClick={() => setExpandedId(isOpen ? null : p.id)}
+                className="flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="font-bold text-sm text-[#edf5ff] truncate">{p.symbol}</div>
+                  <div className="text-[10px] text-[#8294ad]">
+                    Entry ${formatNum(p.entry_price, 4)} · Live{" "}
+                    <span className={livePx > prevPx ? "text-[#54f0bd]" : livePx < prevPx ? "text-[#ff718e]" : "text-[#edf5ff]"}>
+                      ${formatNum(livePx, 4)}
+                    </span>
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className={`text-sm font-bold ${netPnlInr >= 0 ? "text-[#54f0bd]" : "text-[#ff718e]"}`}>
+                    {formatINR(netPnlInr)}
+                  </div>
+                  <div className={`text-[10px] font-semibold ${netPnlInr >= 0 ? "text-[#54f0bd]" : "text-[#ff718e]"}`}>
+                    {pnlPct >= 0 ? "+" : ""}{formatNum(pnlPct, 2)}% · {isOpen ? "Hide" : "Details"}
+                  </div>
+                </div>
+              </div>
+
+              {isOpen && (
+                <div className="pt-2 border-t border-[#1a293d] grid grid-cols-2 gap-2 text-[11px]">
+                  <div><span className="text-[#8294ad]">Qty:</span> <span className="text-[#edf5ff]">{formatNum(p.quantity, 6)}</span></div>
+                  <div><span className="text-[#8294ad]">Duration:</span> <span className="text-[#edf5ff]">{formatDuration(durSecs)}</span></div>
+                  <div><span className="text-[#8294ad]">Invested:</span> <span className="text-[#edf5ff]">{formatINR(investedUsdt * rate)}</span></div>
+                  <div><span className="text-[#8294ad]">Value:</span> <span className="text-[#edf5ff]">{formatINR(currentValueUsdt * rate)}</span></div>
+                  <div><span className="text-[#8294ad]">SL:</span> <span className="text-[#ff718e]">${formatNum(p.stop_loss_price, 4)}</span></div>
+                  <div><span className="text-[#8294ad]">TP:</span> <span className="text-[#54f0bd]">${formatNum(p.take_profit_price, 4)}</span></div>
+                  <div className="col-span-2 pt-1">
+                    <button
+                      onClick={() => closePos(p.id)}
+                      disabled={closingId === p.id}
+                      className="w-full py-2 rounded-lg bg-[#14243a] border border-[#2a405c] hover:border-[#ff718e] text-xs font-semibold text-[#ff9aac] disabled:opacity-50"
+                    >
+                      {closingId === p.id ? "Closing..." : "Close Position at Market"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-xs text-left tabular-nums">
           <thead className="text-[10px] uppercase tracking-wider text-[#8294ad] border-b border-[#25364d]">
             <tr>
