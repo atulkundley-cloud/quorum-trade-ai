@@ -110,7 +110,9 @@ export default function TradingSettingsPage() {
               />
             </div>
             <div>
-              <label className="block text-slate-400 mb-1">Verified USDT/INR Conversion Rate (for INR display)</label>
+              <label className="block text-slate-400 mb-1">
+                Verified USDT/INR Conversion Rate <span className="text-emerald-400">(Live Market Auto-Sync)</span>
+              </label>
               <input
                 type="number"
                 step="0.01"
@@ -118,7 +120,7 @@ export default function TradingSettingsPage() {
                 onChange={(e) => setSettings({ ...settings, usdt_inr_rate: e.target.value })}
                 className="w-full px-3 py-2 rounded bg-[#090d14] border border-slate-700 text-slate-100"
               />
-              <p className="text-[10px] text-slate-500 mt-1">Never assumes INR = USDT. Used for INR-equivalent sizing & reporting.</p>
+              <p className="text-[10px] text-slate-500 mt-1">Automatically fetched from live USD/INR FX market (never assumes INR = USDT).</p>
             </div>
           </div>
 

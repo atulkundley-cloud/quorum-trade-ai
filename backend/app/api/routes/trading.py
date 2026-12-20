@@ -61,7 +61,11 @@ async def dashboard_summary(current_user: User = Depends(get_current_user), db: 
     wallet = getattr(u_set, "selected_wallet", "DEMO") if u_set else "DEMO"
     if mode == "LIVE":
         wallet = "BINANCE"
-    rate = u_set.usdt_inr_rate if u_set else 85.0
+    rate = await get_live_usdinr_rate()
+    if u_set and abs((u_set.usdt_inr_rate or 0.0) - rate) > 0.01:
+        u_set.usdt_inr_rate = rate
+        u_set.usdt_inr_source = "live_market_fx"
+        db.commit()
 
     open_positions = (
         db.query(Position)
@@ -265,8 +269,16 @@ async def dashboard_summary(current_user: User = Depends(get_current_user), db: 
 
 
 @router.get("/settings/trading")
-def get_trading_settings(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return db.query(UserSettings).filter(UserSettings.user_id == current_user.id).first()
+async def get_trading_settings(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    s = db.query(UserSettings).filter(UserSettings.user_id == current_user.id).first()
+    if s:
+        live_rate = await get_live_usdinr_rate()
+        if abs((s.usdt_inr_rate or 0.0) - live_rate) > 0.01:
+            s.usdt_inr_rate = live_rate
+            s.usdt_inr_source = "live_market_fx"
+            db.commit()
+            db.refresh(s)
+    return s
 
 
 @router.put("/settings/trading")
@@ -759,7 +771,8 @@ async def manual_close_position(
     pub = BinanceSpotClient(testnet=False)
     price = await pub.get_ticker_price(pos.symbol)
     if pos.mode == "PAPER":
-        trade = PaperTradingSimulator().close_position(db, pos, price, u_set.usdt_inr_rate if u_set else 85.0, reason="MANUAL_CLOSE")
+        rate = await get_live_usdinr_rate()
+        trade = PaperTradingSimulator().close_position(db, pos, price, rate, reason="MANUAL_CLOSE")
         record_audit_log(db, current_user.id, "MANUAL_CLOSE_POSITION", "position", str(pos.id), request=request)
         return trade
     raise HTTPException(status_code=400, detail="Manual close for LIVE positions must be reconciled through Binance order API.")
@@ -975,10 +988,9 @@ def get_audit_logs(limit: int = 100, current_user: User = Depends(get_current_us
 
 
 @router.get("/paper/status")
-def get_paper_status(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+async def get_paper_status(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     paper = db.query(PaperTradingRecord).filter(PaperTradingRecord.user_id == current_user.id).first()
-    u_set = db.query(UserSettings).filter(UserSettings.user_id == current_user.id).first()
-    rate = u_set.usdt_inr_rate if u_set else 85.0
+    rate = await get_live_usdinr_rate()
     if not paper:
         raise HTTPException(status_code=404, detail="Paper trading account not found.")
     return {
@@ -994,11 +1006,10 @@ def get_paper_status(current_user: User = Depends(get_current_user), db: Session
 
 
 @router.post("/paper/reset")
-def reset_paper_account(request: Request, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+async def reset_paper_account(request: Request, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     paper = db.query(PaperTradingRecord).filter(PaperTradingRecord.user_id == current_user.id).first()
-    u_set = db.query(UserSettings).filter(UserSettings.user_id == current_user.id).first()
     r_cfg = db.query(RiskConfiguration).filter(RiskConfiguration.user_id == current_user.id).first()
-    rate = u_set.usdt_inr_rate if u_set else 85.0
+    rate = await get_live_usdinr_rate()
     cap_inr = r_cfg.trading_capital_inr if r_cfg else 10000.0
     reset_usdt = round(cap_inr / rate, 4)
     if paper:
