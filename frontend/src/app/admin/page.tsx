@@ -9,6 +9,7 @@ export default function SuperAdminPage() {
   const [users, setUsers] = useState<any[]>([]);
   const [globalSet, setGlobalSet] = useState<any>(null);
   const [globalAI, setGlobalAI] = useState<any[]>([]);
+  const [markets, setMarkets] = useState<any[]>([]);
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
@@ -16,16 +17,18 @@ export default function SuperAdminPage() {
   const loadAll = async () => {
     setError("");
     try {
-      const [ov, us, gs, ga] = await Promise.all([
+      const [ov, us, gs, ga, mkts] = await Promise.all([
         apiFetch("/api/admin/overview"),
         apiFetch(`/api/admin/users?q=${encodeURIComponent(search)}`),
         apiFetch("/api/admin/global-settings"),
         apiFetch("/api/admin/global-ai").catch(() => []),
+        apiFetch("/api/admin/markets").catch(() => []),
       ]);
       setOverview(ov);
       setUsers(us);
       setGlobalSet(gs);
       setGlobalAI(ga);
+      setMarkets(Array.isArray(mkts) ? mkts : []);
     } catch (err: any) {
       setError(err.message || "Super Admin access required");
     }
@@ -229,6 +232,44 @@ export default function SuperAdminPage() {
             </table>
           </div>
         </div>
+
+        {/* Multi-Market Management */}
+        {markets.length > 0 && (
+          <div className="nt-card p-5 space-y-3">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#8294ad]">
+              Multi-Market Platform Management
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              {markets.map((m) => (
+                <div key={m.market_type} className="p-3.5 rounded-xl bg-[#080d18] border border-[#21364f] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[#edf5ff]">{m.display_name}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiFetch(`/api/admin/markets/${m.market_type}`, {
+                          method: "PUT",
+                          body: JSON.stringify({ enabled: !m.enabled }),
+                        });
+                        setMsg(`${m.display_name} ${!m.enabled ? "enabled" : "disabled"}.`);
+                        loadAll();
+                      }}
+                      className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                        m.enabled ? "bg-[#123b34] text-[#54f0bd]" : "bg-[#351b2a] text-[#ff718e]"
+                      }`}
+                    >
+                      {m.enabled ? "ENABLED" : "DISABLED"}
+                    </button>
+                  </div>
+                  <div className="text-[11px] text-[#8294ad]">Provider: {m.provider_name}</div>
+                  <div className="text-[10px] text-slate-400">
+                    Instruments: {(m.supported_instruments || []).join(", ")}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Global AI Health */}
         {globalAI.length > 0 && (

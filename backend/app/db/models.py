@@ -51,6 +51,10 @@ class UserSettings(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False)
     project_name = Column(String(100), default="QuorumTrade AI", nullable=False)
+    active_market = Column(String(20), default="CRYPTO", nullable=False)  # INDIAN | FOREX | CRYPTO
+    market_selected = Column(Boolean, default=False, nullable=False)
+    enabled_markets = Column(JSON, default=lambda: ["INDIAN", "FOREX", "CRYPTO"], nullable=False)
+    market_preferences = Column(JSON, default=dict, nullable=False)
     selected_wallet = Column(String(20), default="DEMO", nullable=False)  # DEMO | BINANCE
     trading_mode = Column(String(20), default="PAPER", nullable=False)  # PAPER | BACKTEST | LIVE
     live_trading_enabled = Column(Boolean, default=False, nullable=False)
@@ -155,6 +159,7 @@ class AIAnalysis(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    market_type = Column(String(20), default="CRYPTO", nullable=False, index=True)  # INDIAN | FOREX | CRYPTO
     market_data_ref_id = Column(Integer, ForeignKey("market_data_references.id", ondelete="SET NULL"), nullable=True)
     provider_key = Column(String(30), nullable=False, index=True)
     model_name = Column(String(100), nullable=False)
@@ -181,6 +186,7 @@ class AIConsensus(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    market_type = Column(String(20), default="CRYPTO", nullable=False, index=True)  # INDIAN | FOREX | CRYPTO
     market_data_ref_id = Column(Integer, ForeignKey("market_data_references.id", ondelete="SET NULL"), nullable=True)
     symbol = Column(String(20), nullable=False, index=True)
     timeframe = Column(String(10), nullable=False)
@@ -295,6 +301,7 @@ class Position(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    market_type = Column(String(20), default="CRYPTO", nullable=False, index=True)
     mode = Column(String(20), nullable=False, index=True)  # PAPER | LIVE
     symbol = Column(String(20), nullable=False, index=True)
     side = Column(String(10), default="BUY", nullable=False)
@@ -320,6 +327,7 @@ class Order(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    market_type = Column(String(20), default="CRYPTO", nullable=False, index=True)
     position_id = Column(Integer, ForeignKey("positions.id", ondelete="SET NULL"), nullable=True)
     consensus_id = Column(Integer, ForeignKey("ai_consensus.id", ondelete="SET NULL"), nullable=True)
     mode = Column(String(20), nullable=False, index=True)
@@ -366,6 +374,7 @@ class Trade(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    market_type = Column(String(20), default="CRYPTO", nullable=False, index=True)
     position_id = Column(Integer, ForeignKey("positions.id", ondelete="SET NULL"), nullable=True)
     consensus_id = Column(Integer, ForeignKey("ai_consensus.id", ondelete="SET NULL"), nullable=True)
     strategy_version_id = Column(Integer, ForeignKey("strategy_versions.id", ondelete="SET NULL"), nullable=True)
@@ -490,6 +499,7 @@ class BacktestResult(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    market_type = Column(String(20), default="CRYPTO", nullable=False, index=True)
     symbol = Column(String(20), nullable=False)
     timeframe = Column(String(10), nullable=False)
     start_time = Column(DateTime(timezone=True), nullable=False)
@@ -601,5 +611,34 @@ class GlobalAIProvider(Base):
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
 
+class MarketPaperAccount(Base):
+    __tablename__ = "market_paper_accounts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    market_type = Column(String(20), nullable=False, index=True)  # INDIAN | FOREX | CRYPTO
+    currency = Column(String(10), default="INR", nullable=False)  # INR | USD | USDT
+    balance = Column(Float, default=100000.0, nullable=False)
+    initial_balance = Column(Float, default=100000.0, nullable=False)
+    realised_pnl = Column(Float, default=0.0, nullable=False)
+    fees_paid = Column(Float, default=0.0, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class GlobalMarketConfig(Base):
+    __tablename__ = "global_market_configs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    market_type = Column(String(20), unique=True, nullable=False)  # INDIAN | FOREX | CRYPTO
+    display_name = Column(String(80), nullable=False)
+    enabled = Column(Boolean, default=True, nullable=False)
+    provider_name = Column(String(60), default="default", nullable=False)
+    supported_instruments = Column(JSON, default=list, nullable=False)
+    scoring_weights = Column(JSON, default=dict, nullable=False)
+    risk_overrides = Column(JSON, default=dict, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
 Index("ix_orders_user_status", Order.user_id, Order.status)
 Index("ix_trades_user_symbol", Trade.user_id, Trade.symbol)
+Index("ix_market_paper_user_mkt", MarketPaperAccount.user_id, MarketPaperAccount.market_type, unique=True)

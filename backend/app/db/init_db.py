@@ -6,7 +6,9 @@ from app.db.models import (
     AIModelConfig,
     AIProvider,
     GlobalAIProvider,
+    GlobalMarketConfig,
     GlobalTradingSettings,
+    MarketPaperAccount,
     PaperTradingRecord,
     RiskConfiguration,
     Strategy,
@@ -64,6 +66,16 @@ def init_db() -> None:
         "ALTER TABLE users ADD COLUMN reset_token_expires DATETIME",
         "ALTER TABLE user_settings ADD COLUMN custom_ai_instructions TEXT",
         "ALTER TABLE user_settings ADD COLUMN strategy_enabled BOOLEAN NOT NULL DEFAULT TRUE",
+        "ALTER TABLE user_settings ADD COLUMN active_market VARCHAR(20) NOT NULL DEFAULT 'CRYPTO'",
+        "ALTER TABLE user_settings ADD COLUMN market_selected BOOLEAN NOT NULL DEFAULT FALSE",
+        "ALTER TABLE user_settings ADD COLUMN enabled_markets JSON",
+        "ALTER TABLE user_settings ADD COLUMN market_preferences JSON",
+        "ALTER TABLE positions ADD COLUMN market_type VARCHAR(20) NOT NULL DEFAULT 'CRYPTO'",
+        "ALTER TABLE orders ADD COLUMN market_type VARCHAR(20) NOT NULL DEFAULT 'CRYPTO'",
+        "ALTER TABLE trades ADD COLUMN market_type VARCHAR(20) NOT NULL DEFAULT 'CRYPTO'",
+        "ALTER TABLE ai_consensus ADD COLUMN market_type VARCHAR(20) NOT NULL DEFAULT 'CRYPTO'",
+        "ALTER TABLE ai_analyses ADD COLUMN market_type VARCHAR(20) NOT NULL DEFAULT 'CRYPTO'",
+        "ALTER TABLE backtest_results ADD COLUMN market_type VARCHAR(20) NOT NULL DEFAULT 'CRYPTO'",
     ):
         try:
             with engine.begin() as conn:
@@ -236,5 +248,27 @@ def provision_user_defaults(db: Session, user: User) -> None:
 
     if not db.query(WorkerHealth).filter(WorkerHealth.worker_name == "primary_trading_worker").first():
         db.add(WorkerHealth(worker_name="primary_trading_worker", status="STOPPED", active_mode="PAPER"))
+
+    # Seed isolated per-market paper accounts (INDIAN in INR, FOREX in USD, CRYPTO in USDT)
+    default_market_accts = [
+        ("INDIAN", "INR", 100000.0),
+        ("FOREX", "USD", 1000.0),
+        ("CRYPTO", "USDT", round(settings.DEFAULT_STARTING_CAPITAL_INR / 85.0, 4)),
+    ]
+    for mkt, curr, bal in default_market_accts:
+        if not db.query(MarketPaperAccount).filter(
+            MarketPaperAccount.user_id == user.id, MarketPaperAccount.market_type == mkt
+        ).first():
+            db.add(MarketPaperAccount(user_id=user.id, market_type=mkt, currency=curr, balance=bal, initial_balance=bal))
+
+    # Seed global market configs if missing
+    default_global_markets = [
+        ("INDIAN", "Indian Stock Market (NSE / BSE)", "yahoo_nse", ["NIFTY 50", "BANK NIFTY", "SENSEX", "FINNIFTY"], {"trend": 30, "momentum": 25, "oi_pcr": 25, "volatility": 20}),
+        ("FOREX", "Forex Currency Market", "yahoo_fx", ["EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD"], {"trend": 35, "momentum": 25, "session": 20, "volatility": 20}),
+        ("CRYPTO", "Cryptocurrency Market (Binance Spot)", "binance_spot", ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"], {"trend": 30, "momentum": 25, "volume": 25, "volatility": 20}),
+    ]
+    for mkt, dname, prov, insts, weights in default_global_markets:
+        if not db.query(GlobalMarketConfig).filter(GlobalMarketConfig.market_type == mkt).first():
+            db.add(GlobalMarketConfig(market_type=mkt, display_name=dname, enabled=True, provider_name=prov, supported_instruments=insts, scoring_weights=weights))
 
     db.commit()

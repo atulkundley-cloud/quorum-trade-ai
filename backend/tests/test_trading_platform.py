@@ -361,3 +361,91 @@ def test_multi_tenant_isolation_rbac_and_subscription_limits():
             headers=h_b,
         )
         assert live_try.status_code == 403
+
+
+def test_multi_market_selection_switching_and_isolation():
+    import uuid
+    uid = uuid.uuid4().hex[:8]
+    with TestClient(app) as client:
+        reg = client.post(
+            "/api/auth/register",
+            json={"email": f"mkt_{uid}@example.com", "username": f"mkt_{uid}", "password": "StrongPassword123!"},
+        )
+        assert reg.status_code in (200, 201)
+        headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+        # Initially market_selected is False
+        st = client.get("/api/markets/state", headers=headers)
+        assert st.status_code == 200
+        assert st.json()["market_selected"] is False
+
+        # Select INDIAN market
+        sel_in = client.post("/api/markets/select", json={"market_type": "INDIAN"}, headers=headers)
+        assert sel_in.status_code == 200
+        assert sel_in.json()["active_market"] == "INDIAN"
+        assert sel_in.json()["market_selected"] is True
+
+        # Place Indian paper option order
+        ord_in = client.post(
+            "/api/markets/indian/paper/order",
+            json={
+                "index_key": "NIFTY",
+                "symbol": "NIFTY 24000 CE",
+                "option_type": "CE",
+                "strike": 24000,
+                "expiry": "2026-12-31",
+                "side": "BUY",
+                "lots": 1,
+                "lot_size": 25,
+                "entry_price": 120.0,
+                "stop_loss": 95.0,
+                "take_profit": 170.0,
+            },
+            headers=headers,
+        )
+        assert ord_in.status_code == 200
+        pos_in = client.get("/api/positions?status=OPEN", headers=headers).json()
+        assert len(pos_in) == 1
+        assert pos_in[0]["symbol"] == "NIFTY 24000 CE"
+
+        # Switch to FOREX market: Indian positions must NOT leak into Forex
+        sel_fx = client.post("/api/markets/select", json={"market_type": "FOREX"}, headers=headers)
+        assert sel_fx.status_code == 200
+        pos_fx_before = client.get("/api/positions?status=OPEN", headers=headers).json()
+        assert len(pos_fx_before) == 0
+
+        # Place Forex paper order
+        ord_fx = client.post(
+            "/api/markets/forex/paper/order",
+            json={"pair_key": "EURUSD", "side": "BUY", "units": 1000, "entry_price": 1.085, "stop_loss": 1.081, "take_profit": 1.093},
+            headers=headers,
+        )
+        assert ord_fx.status_code == 200
+        pos_fx = client.get("/api/positions?status=OPEN", headers=headers).json()
+        assert len(pos_fx) == 1
+        assert pos_fx[0]["symbol"] == "EURUSD"
+
+        # Switch to CRYPTO: neither Indian nor Forex positions appear
+        client.post("/api/markets/select", json={"market_type": "CRYPTO"}, headers=headers)
+        pos_cr = client.get("/api/positions?status=OPEN", headers=headers).json()
+        assert len(pos_cr) == 0
+
+        # Switch back to INDIAN: original Indian position is preserved
+        client.post("/api/markets/select", json={"market_type": "INDIAN"}, headers=headers)
+        pos_in_after = client.get("/api/positions?status=OPEN", headers=headers).json()
+        assert len(pos_in_after) == 1
+        assert pos_in_after[0]["symbol"] == "NIFTY 24000 CE"
+
+
+def test_indian_technicals_and_forex_session():
+    from app.services.markets.indian_engine import IndianMarketEngine
+    from app.services.markets.forex_engine import get_forex_session
+
+    candles = _generate_trending_candles(220, up=True)
+    ind_eng = IndianMarketEngine()
+    tech = ind_eng.compute_indian_technicals(candles)
+    for k in ("ema_9", "ema_20", "ema_50", "ema_200", "rsi_14", "macd_line", "vwap", "cpr", "pdh", "pdl"):
+        assert k in tech and tech[k] is not None
+
+    sess = get_forex_session()
+    assert "session" in sess and "status" in sess

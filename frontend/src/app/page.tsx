@@ -13,6 +13,8 @@ import {
   Wallet,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import ForexMarketDashboard from "@/components/ForexMarketDashboard";
+import IndianMarketDashboard from "@/components/IndianMarketDashboard";
 import LiveOpenPositions from "@/components/LiveOpenPositions";
 import PriceChart from "@/components/PriceChart";
 import QuickAIRecommendModal from "@/components/QuickAIRecommendModal";
@@ -23,6 +25,45 @@ import { apiFetch, formatINR, formatNum } from "@/lib/api";
 
 export default function DashboardPage() {
   const [summary, setSummary] = useState<any>(null);
+
+  const loadSummary = () => {
+    apiFetch("/api/dashboard/summary").then(setSummary).catch(() => {});
+  };
+
+  useEffect(() => {
+    loadSummary();
+  }, []);
+
+  const activeMarket = (summary?.active_market || "CRYPTO").toUpperCase();
+
+  if (!summary) {
+    return (
+      <AppShell title="Overview">
+        <div className="h-64 rounded-2xl border border-slate-800 bg-[#0b1322] animate-pulse" />
+      </AppShell>
+    );
+  }
+
+  if (activeMarket === "INDIAN") {
+    return (
+      <AppShell title="Indian Market">
+        <IndianMarketDashboard summary={summary} />
+      </AppShell>
+    );
+  }
+
+  if (activeMarket === "FOREX") {
+    return (
+      <AppShell title="Forex Market">
+        <ForexMarketDashboard summary={summary} />
+      </AppShell>
+    );
+  }
+
+  return <CryptoDashboardView summary={summary} onReloadSummary={loadSummary} />;
+}
+
+function CryptoDashboardView({ summary, onReloadSummary }: { summary: any; onReloadSummary: () => void }) {
   const [recentTrades, setRecentTrades] = useState<any[]>([]);
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState("1m");
@@ -33,12 +74,12 @@ export default function DashboardPage() {
   const live = useBinanceLiveStream(symbol, timeframe, 240);
 
   const loadAll = () => {
-    apiFetch("/api/dashboard/summary").then(setSummary).catch(() => {});
+    onReloadSummary();
     apiFetch("/api/trades").then((t) => setRecentTrades((t || []).slice(0, 4))).catch(() => {});
   };
 
   useEffect(() => {
-    loadAll();
+    apiFetch("/api/trades").then((t) => setRecentTrades((t || []).slice(0, 4))).catch(() => {});
   }, []);
 
   const enabledAIs = (summary?.ai_statuses || []).filter((a: any) => a.enabled);

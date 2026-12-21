@@ -18,6 +18,7 @@ from app.db.models import (
     BinanceConnection,
     DailyRiskStatistic,
     GlobalTradingSettings,
+    MarketPaperAccount,
     Notification,
     Order,
     PaperTradingRecord,
@@ -58,6 +59,8 @@ async def dashboard_summary(current_user: User = Depends(get_current_user), db: 
     paper = db.query(PaperTradingRecord).filter(PaperTradingRecord.user_id == current_user.id).first()
 
     mode = u_set.trading_mode if u_set else "PAPER"
+    active_market = (getattr(u_set, "active_market", None) or "CRYPTO").upper()
+    market_selected = bool(getattr(u_set, "market_selected", False)) if u_set else False
     wallet = getattr(u_set, "selected_wallet", "DEMO") if u_set else "DEMO"
     if mode == "LIVE":
         wallet = "BINANCE"
@@ -69,15 +72,29 @@ async def dashboard_summary(current_user: User = Depends(get_current_user), db: 
 
     open_positions = (
         db.query(Position)
-        .filter(Position.user_id == current_user.id, Position.mode == mode, Position.status == "OPEN")
+        .filter(
+            Position.user_id == current_user.id,
+            Position.market_type == active_market,
+            Position.mode == mode,
+            Position.status == "OPEN",
+        )
         .all()
     )
     open_orders = (
         db.query(Order)
-        .filter(Order.user_id == current_user.id, Order.mode == mode, Order.status.in_(["NEW", "PARTIALLY_FILLED"]))
+        .filter(
+            Order.user_id == current_user.id,
+            Order.market_type == active_market,
+            Order.mode == mode,
+            Order.status.in_(["NEW", "PARTIALLY_FILLED"]),
+        )
         .all()
     )
-    trades = db.query(Trade).filter(Trade.user_id == current_user.id, Trade.mode == mode).all()
+    trades = (
+        db.query(Trade)
+        .filter(Trade.user_id == current_user.id, Trade.market_type == active_market, Trade.mode == mode)
+        .all()
+    )
 
     today_key = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     today_trades = [t for t in trades if t.exit_time and t.exit_time.strftime("%Y-%m-%d") == today_key]
@@ -205,20 +222,37 @@ async def dashboard_summary(current_user: User = Depends(get_current_user), db: 
     binance_conns = db.query(BinanceConnection).filter(BinanceConnection.user_id == current_user.id).all()
     last_cons = (
         db.query(AIConsensus)
-        .filter(AIConsensus.user_id == current_user.id)
+        .filter(AIConsensus.user_id == current_user.id, AIConsensus.market_type == active_market)
         .order_by(AIConsensus.created_at.desc())
         .first()
     )
     last_trade = (
         db.query(Trade)
-        .filter(Trade.user_id == current_user.id, Trade.mode == mode)
+        .filter(Trade.user_id == current_user.id, Trade.market_type == active_market, Trade.mode == mode)
         .order_by(Trade.exit_time.desc())
+        .first()
+    )
+    mkt_paper = (
+        db.query(MarketPaperAccount)
+        .filter(MarketPaperAccount.user_id == current_user.id, MarketPaperAccount.market_type == active_market)
         .first()
     )
     worker = db.query(WorkerHealth).filter(WorkerHealth.worker_name == "primary_trading_worker").first()
 
     return {
         "project_name": u_set.project_name if u_set else "QuorumTrade AI",
+        "active_market": active_market,
+        "market_selected": market_selected,
+        "market_paper_account": {
+            "market_type": mkt_paper.market_type,
+            "currency": mkt_paper.currency,
+            "balance": round(mkt_paper.balance, 2),
+            "initial_balance": round(mkt_paper.initial_balance, 2),
+            "realised_pnl": round(mkt_paper.realised_pnl, 2),
+            "fees_paid": round(mkt_paper.fees_paid, 2),
+        }
+        if mkt_paper
+        else None,
         "selected_wallet": wallet,
         "account_type": "ACTUAL" if wallet == "BINANCE" else "DEMO",
         "account_label": "Binance Wallet" if wallet == "BINANCE" else "Demo Wallet (Virtual)",
@@ -689,12 +723,18 @@ async def place_manual_order(
 async def list_positions(
     status: Optional[str] = None,
     mode: Optional[str] = None,
+    market_type: Optional[str] = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     u_set = db.query(UserSettings).filter(UserSettings.user_id == current_user.id).first()
     active_mode = (mode or (u_set.trading_mode if u_set else "PAPER")).upper()
-    q = db.query(Position).filter(Position.user_id == current_user.id, Position.mode == active_mode)
+    active_market = (market_type or (getattr(u_set, "active_market", None) if u_set else "CRYPTO") or "CRYPTO").upper()
+    q = db.query(Position).filter(
+        Position.user_id == current_user.id,
+        Position.market_type == active_market,
+        Position.mode == active_mode,
+    )
     if status:
         q = q.filter(Position.status == status.upper())
     rows = q.order_by(Position.opened_at.desc()).all()
@@ -782,12 +822,18 @@ async def manual_close_position(
 def list_orders(
     status: Optional[str] = None,
     mode: Optional[str] = None,
+    market_type: Optional[str] = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     u_set = db.query(UserSettings).filter(UserSettings.user_id == current_user.id).first()
     active_mode = (mode or (u_set.trading_mode if u_set else "PAPER")).upper()
-    q = db.query(Order).filter(Order.user_id == current_user.id, Order.mode == active_mode)
+    active_market = (market_type or (getattr(u_set, "active_market", None) if u_set else "CRYPTO") or "CRYPTO").upper()
+    q = db.query(Order).filter(
+        Order.user_id == current_user.id,
+        Order.market_type == active_market,
+        Order.mode == active_mode,
+    )
     if status:
         q = q.filter(Order.status == status.upper())
     return q.order_by(Order.created_at.desc()).limit(200).all()
@@ -796,12 +842,14 @@ def list_orders(
 @router.get("/trades")
 def list_trades(
     mode: Optional[str] = None,
+    market_type: Optional[str] = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     u_set = db.query(UserSettings).filter(UserSettings.user_id == current_user.id).first()
     active_mode = (mode or (u_set.trading_mode if u_set else "PAPER")).upper()
-    q = db.query(Trade).filter(Trade.user_id == current_user.id)
+    active_market = (market_type or (getattr(u_set, "active_market", None) if u_set else "CRYPTO") or "CRYPTO").upper()
+    q = db.query(Trade).filter(Trade.user_id == current_user.id, Trade.market_type == active_market)
     if active_mode != "ALL":
         q = q.filter(Trade.mode == active_mode)
     return q.order_by(Trade.exit_time.desc()).limit(200).all()
@@ -819,14 +867,16 @@ def get_trade_detail(trade_id: int, current_user: User = Depends(get_current_use
 @router.get("/analytics/summary")
 def analytics_summary(
     mode: Optional[str] = None,
+    market_type: Optional[str] = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     u_set = db.query(UserSettings).filter(UserSettings.user_id == current_user.id).first()
     active_mode = (mode or (u_set.trading_mode if u_set else "PAPER")).upper()
+    active_market = (market_type or (getattr(u_set, "active_market", None) if u_set else "CRYPTO") or "CRYPTO").upper()
     trades = (
         db.query(Trade)
-        .filter(Trade.user_id == current_user.id, Trade.mode == active_mode)
+        .filter(Trade.user_id == current_user.id, Trade.market_type == active_market, Trade.mode == active_mode)
         .order_by(Trade.exit_time.asc())
         .all()
     )

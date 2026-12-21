@@ -4,25 +4,28 @@ export const BRANDING = {
   version: "1.0.0",
 };
 
+export type MarketKey = "INDIAN" | "FOREX" | "CRYPTO";
+
 export interface NavItem {
   label: string;
   href: string;
   section: string;
+  markets?: MarketKey[];
 }
 
 export const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/", section: "Trading" },
-  { label: "Live Market", href: "/market", section: "Trading" },
-  { label: "AI Monitor", href: "/ai-monitor", section: "AI Engine" },
-  { label: "AI Config", href: "/ai-config", section: "AI Engine" },
-  { label: "AI Performance", href: "/ai-performance", section: "AI Engine" },
+  { label: "Live Market", href: "/market", section: "Trading", markets: ["CRYPTO"] },
+  { label: "AI Monitor", href: "/ai-monitor", section: "AI Engine", markets: ["CRYPTO"] },
+  { label: "AI Config", href: "/ai-config", section: "AI Engine", markets: ["CRYPTO"] },
+  { label: "AI Performance", href: "/ai-performance", section: "AI Engine", markets: ["CRYPTO"] },
   { label: "Active Positions", href: "/positions", section: "Execution" },
   { label: "Open Orders", href: "/orders", section: "Execution" },
   { label: "Trade History", href: "/trades", section: "Execution" },
-  { label: "Paper Trading", href: "/paper-trading", section: "Modes" },
-  { label: "Backtesting", href: "/backtesting", section: "Modes" },
+  { label: "Paper Trading", href: "/paper-trading", section: "Modes", markets: ["CRYPTO"] },
+  { label: "Backtesting", href: "/backtesting", section: "Modes", markets: ["CRYPTO"] },
   { label: "Analytics", href: "/analytics", section: "Reports" },
-  { label: "Binance API", href: "/binance", section: "Settings" },
+  { label: "Binance API", href: "/binance", section: "Settings", markets: ["CRYPTO"] },
   { label: "Trading Settings", href: "/settings/trading", section: "Settings" },
   { label: "Risk Management", href: "/settings/risk", section: "Settings" },
   { label: "Notifications", href: "/notifications", section: "Monitoring" },

@@ -6,6 +6,15 @@ import { apiFetch } from "@/lib/api";
 
 export default function TradingSettingsPage() {
   const [settings, setSettings] = useState<any>(null);
+  const [marketState, setMarketState] = useState<any>(null);
+  const [mktPrefs, setMktPrefs] = useState({
+    active_market: "CRYPTO",
+    indian_default_index: "NIFTY",
+    indian_trading_style: "SCALPING",
+    forex_default_pair: "EURUSD",
+    paper_capital_indian_inr: 100000,
+    paper_capital_forex_usd: 1000,
+  });
   const [pairsText, setPairsText] = useState("BTCUSDT,ETHUSDT,SOLUSDT");
   const [msg, setMsg] = useState("");
   const [liveConfirm, setLiveConfirm] = useState({
@@ -15,9 +24,23 @@ export default function TradingSettingsPage() {
   });
 
   const load = async () => {
-    const s = await apiFetch("/api/settings/trading");
+    const [s, ms] = await Promise.all([
+      apiFetch("/api/settings/trading"),
+      apiFetch("/api/markets/state").catch(() => null),
+    ]);
     setSettings(s);
     setPairsText((s.supported_pairs || []).join(","));
+    if (ms) {
+      setMarketState(ms);
+      setMktPrefs({
+        active_market: ms.active_market || "CRYPTO",
+        indian_default_index: ms.market_preferences?.indian_default_index || "NIFTY",
+        indian_trading_style: ms.market_preferences?.indian_trading_style || "SCALPING",
+        forex_default_pair: ms.market_preferences?.forex_default_pair || "EURUSD",
+        paper_capital_indian_inr: ms.paper_accounts?.INDIAN?.initial_balance ?? 100000,
+        paper_capital_forex_usd: ms.paper_accounts?.FOREX?.initial_balance ?? 1000,
+      });
+    }
   };
 
   useEffect(() => {
@@ -211,6 +234,100 @@ export default function TradingSettingsPage() {
             Verify & Unlock Live Mode
           </button>
         </div>
+
+        {/* Multi-Market Preferences */}
+        {marketState && (
+          <div className="bg-[#0d131d] border border-slate-800 rounded-lg p-5 space-y-4 text-xs">
+            <h2 className="text-sm font-semibold text-sky-300">Multi-Market Preferences &amp; Paper Capital</h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-slate-400 mb-1">Default Active Market</label>
+                <select
+                  value={mktPrefs.active_market}
+                  onChange={(e) => setMktPrefs({ ...mktPrefs, active_market: e.target.value })}
+                  className="w-full px-3 py-2 rounded bg-[#090d14] border border-slate-700 text-slate-100"
+                >
+                  <option value="INDIAN">Indian Stock Market (NSE/BSE)</option>
+                  <option value="FOREX">Forex Market</option>
+                  <option value="CRYPTO">Cryptocurrency Market</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-slate-400 mb-1">Indian Default Index</label>
+                <select
+                  value={mktPrefs.indian_default_index}
+                  onChange={(e) => setMktPrefs({ ...mktPrefs, indian_default_index: e.target.value })}
+                  className="w-full px-3 py-2 rounded bg-[#090d14] border border-slate-700 text-slate-100"
+                >
+                  <option value="NIFTY">NIFTY 50</option>
+                  <option value="BANKNIFTY">BANK NIFTY</option>
+                  <option value="SENSEX">SENSEX</option>
+                  <option value="FINNIFTY">FINNIFTY</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-slate-400 mb-1">Indian Trading Style</label>
+                <select
+                  value={mktPrefs.indian_trading_style}
+                  onChange={(e) => setMktPrefs({ ...mktPrefs, indian_trading_style: e.target.value })}
+                  className="w-full px-3 py-2 rounded bg-[#090d14] border border-slate-700 text-slate-100"
+                >
+                  <option value="SCALPING">Scalping (1m-15m)</option>
+                  <option value="INTRADAY">Intraday (15m-60m)</option>
+                  <option value="POSITIONAL">Positional (1h+)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-slate-400 mb-1">Forex Default Pair</label>
+                <select
+                  value={mktPrefs.forex_default_pair}
+                  onChange={(e) => setMktPrefs({ ...mktPrefs, forex_default_pair: e.target.value })}
+                  className="w-full px-3 py-2 rounded bg-[#090d14] border border-slate-700 text-slate-100"
+                >
+                  <option value="EURUSD">EUR/USD</option>
+                  <option value="GBPUSD">GBP/USD</option>
+                  <option value="USDJPY">USD/JPY</option>
+                  <option value="USDCHF">USD/CHF</option>
+                  <option value="AUDUSD">AUD/USD</option>
+                  <option value="USDCAD">USD/CAD</option>
+                  <option value="NZDUSD">NZD/USD</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-slate-400 mb-1">Indian Paper Capital (INR)</label>
+                <input
+                  type="number"
+                  value={mktPrefs.paper_capital_indian_inr}
+                  onChange={(e) => setMktPrefs({ ...mktPrefs, paper_capital_indian_inr: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded bg-[#090d14] border border-slate-700 text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 mb-1">Forex Paper Capital (USD)</label>
+                <input
+                  type="number"
+                  value={mktPrefs.paper_capital_forex_usd}
+                  onChange={(e) => setMktPrefs({ ...mktPrefs, paper_capital_forex_usd: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded bg-[#090d14] border border-slate-700 text-slate-100"
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                await apiFetch("/api/markets/preferences", {
+                  method: "PUT",
+                  body: JSON.stringify(mktPrefs),
+                });
+                setMsg("Multi-market preferences updated.");
+                await load();
+              }}
+              className="px-4 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold"
+            >
+              Save Market Preferences
+            </button>
+          </div>
+        )}
       </div>
     </AppShell>
   );

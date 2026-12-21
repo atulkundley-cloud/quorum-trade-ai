@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import admin, ai, auth, binance, trading
+from app.api.routes import admin, ai, auth, binance, markets, trading
 from app.core.config import get_settings
 from app.core.security import rate_limiter
 from app.db.init_db import init_db
@@ -53,4 +53,5 @@ app.include_router(auth.router)
 app.include_router(ai.router)
 app.include_router(binance.router)
 app.include_router(trading.router)
+app.include_router(markets.router)
 app.include_router(admin.router)

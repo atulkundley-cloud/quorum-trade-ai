@@ -20,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import PwaInstallBanner from "@/components/PwaInstallBanner";
-import { BRANDING, NAV_ITEMS } from "@/config/branding";
+import { BRANDING, MarketKey, NAV_ITEMS } from "@/config/branding";
 import { apiFetch, clearToken, getToken } from "@/lib/api";
 
 interface AppShellProps {
@@ -38,8 +38,11 @@ export default function AppShell({ children, title }: AppShellProps) {
 
   const loadSummary = async () => {
     try {
-      const data = await apiFetch("/api/dashboard/summary");
+      const data: any = await apiFetch("/api/dashboard/summary");
       setSummary(data);
+      if (data && data.market_selected === false && pathname !== "/select-market") {
+        router.replace("/select-market");
+      }
     } catch {
       // handled by apiFetch
     }
@@ -71,8 +74,34 @@ export default function AppShell({ children, title }: AppShellProps) {
     }
   };
 
-  const sections = Array.from(new Set(NAV_ITEMS.map((i) => i.section)));
+  const activeMarket = ((summary?.active_market || "CRYPTO") as MarketKey);
+  const visibleNavItems = NAV_ITEMS.filter((i) => !i.markets || i.markets.includes(activeMarket));
+  const sections = Array.from(new Set(visibleNavItems.map((i) => i.section)));
   const brandName = summary?.project_name || BRANDING.appName;
+
+  const handleMarketSwitch = async (nextMarket: MarketKey) => {
+    if (nextMarket === activeMarket) return;
+    if ((summary?.active_positions_count || 0) > 0) {
+      const ok = window.confirm(
+        `You have ${summary.active_positions_count} open paper position(s) in ${activeMarket}. Switching to ${nextMarket} keeps your existing positions safe and isolated. Continue?`
+      );
+      if (!ok) return;
+    }
+    setActionBusy(true);
+    try {
+      await apiFetch("/api/markets/select", {
+        method: "POST",
+        body: JSON.stringify({ market_type: nextMarket }),
+      });
+      if (typeof window !== "undefined") {
+        localStorage.setItem("qt_active_market", nextMarket);
+      }
+      window.location.href = "/";
+    } catch (err: any) {
+      alert(err.message || "Failed to switch market");
+      setActionBusy(false);
+    }
+  };
   const brandInitial = brandName.charAt(0).toUpperCase();
 
   return (
@@ -116,7 +145,7 @@ export default function AppShell({ children, title }: AppShellProps) {
                 {sec}
               </div>
               <div className="space-y-1">
-                {NAV_ITEMS.filter((i) => i.section === sec).map((item) => {
+                {visibleNavItems.filter((i) => i.section === sec).map((item) => {
                   const active = pathname === item.href;
                   return (
                     <Link
@@ -195,56 +224,87 @@ export default function AppShell({ children, title }: AppShellProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Switch Account: Demo vs Real Binance (always visible) */}
-            <div className="flex items-center rounded-full border border-[#29415b] bg-[#101e30] p-0.5 text-[10px]">
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={async () => {
-                  setActionBusy(true);
-                  try {
-                    await apiFetch("/api/account/switch?account_type=DEMO", { method: "POST" });
-                    window.location.reload();
-                  } catch (err: any) {
-                    alert(err.message || "Failed to switch to Demo Account");
-                  } finally {
-                    setActionBusy(false);
-                  }
-                }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold transition-all ${
-                  summary?.selected_wallet !== "BINANCE"
-                    ? "bg-[#332713] text-[#f8c66b] border border-[#755b30]"
-                    : "text-[#8294ad] hover:text-white"
-                }`}
-              >
-                <Wallet className="w-3 h-3" />
-                Demo Account
-              </button>
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={async () => {
-                  setActionBusy(true);
-                  try {
-                    await apiFetch("/api/account/switch?account_type=BINANCE", { method: "POST" });
-                    window.location.reload();
-                  } catch (err: any) {
-                    alert(err.message || "Failed to switch to Real Binance");
-                    router.push("/binance");
-                  } finally {
-                    setActionBusy(false);
-                  }
-                }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold transition-all ${
-                  summary?.selected_wallet === "BINANCE"
-                    ? "bg-[#123b34] text-[#54f0bd] border border-[#267c63]"
-                    : "text-[#8294ad] hover:text-white"
-                }`}
-              >
-                <TrendingUp className="w-3 h-3" />
-                Real Binance
-              </button>
+            {/* Persistent Global Market Switcher */}
+            <div className="flex items-center rounded-full border border-[#29415b] bg-[#0b1624] p-0.5 text-[10px]">
+              {(
+                [
+                  { key: "INDIAN", label: "Indian Market" },
+                  { key: "FOREX", label: "Forex Market" },
+                  { key: "CRYPTO", label: "Crypto Market" },
+                ] as { key: MarketKey; label: string }[]
+              ).map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => handleMarketSwitch(m.key)}
+                  className={`px-2.5 py-1 rounded-full font-semibold transition-all ${
+                    activeMarket === m.key
+                      ? "bg-[#16344a] text-[#5ef0c1] border border-[#2e698a]"
+                      : "text-[#8294ad] hover:text-white"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
             </div>
+
+            {/* Switch Account: Demo vs Real Binance (Crypto only) or Paper Mode badge */}
+            {activeMarket === "CRYPTO" ? (
+              <div className="flex items-center rounded-full border border-[#29415b] bg-[#101e30] p-0.5 text-[10px]">
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={async () => {
+                    setActionBusy(true);
+                    try {
+                      await apiFetch("/api/account/switch?account_type=DEMO", { method: "POST" });
+                      window.location.reload();
+                    } catch (err: any) {
+                      alert(err.message || "Failed to switch to Demo Account");
+                    } finally {
+                      setActionBusy(false);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold transition-all ${
+                    summary?.selected_wallet !== "BINANCE"
+                      ? "bg-[#332713] text-[#f8c66b] border border-[#755b30]"
+                      : "text-[#8294ad] hover:text-white"
+                  }`}
+                >
+                  <Wallet className="w-3 h-3" />
+                  Demo Account
+                </button>
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={async () => {
+                    setActionBusy(true);
+                    try {
+                      await apiFetch("/api/account/switch?account_type=BINANCE", { method: "POST" });
+                      window.location.reload();
+                    } catch (err: any) {
+                      alert(err.message || "Failed to switch to Real Binance");
+                      router.push("/binance");
+                    } finally {
+                      setActionBusy(false);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold transition-all ${
+                    summary?.selected_wallet === "BINANCE"
+                      ? "bg-[#123b34] text-[#54f0bd] border border-[#267c63]"
+                      : "text-[#8294ad] hover:text-white"
+                  }`}
+                >
+                  <TrendingUp className="w-3 h-3" />
+                  Real Binance
+                </button>
+              </div>
+            ) : (
+              <div className="px-2.5 py-1 rounded-full border border-[#3a4f6b] bg-[#101e30] text-[10px] font-semibold text-[#f8c66b]">
+                {activeMarket === "INDIAN" ? "PAPER TRADING (INR)" : "PAPER TRADING (USD)"}
+              </div>
+            )}
 
             {/* Engine Controls */}
             {summary?.bot_status !== "RUNNING" ? (
