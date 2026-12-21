@@ -222,13 +222,13 @@ export default function ForexMarketDashboard({ summary }: { summary: any }) {
                 <b className="text-sky-700">{chartData?.spread_pips ?? "—"} pips</b>
               </p>
             </div>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-nowrap overflow-x-auto gap-1 pb-0.5 max-w-full">
               {TIMEFRAMES.map((tf) => (
                 <button
                   key={tf}
                   type="button"
                   onClick={() => setTimeframe(tf)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                  className={`shrink-0 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
                     timeframe === tf
                       ? "bg-sky-600 text-white border-sky-600"
                       : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
