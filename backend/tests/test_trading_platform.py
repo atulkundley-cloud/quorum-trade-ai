@@ -449,3 +449,61 @@ def test_indian_technicals_and_forex_session():
 
     sess = get_forex_session()
     assert "session" in sess and "status" in sess
+
+
+def test_indian_quant_scoring_stages_and_backtest():
+    from app.services.markets.indian_engine import IndianMarketEngine
+    from app.services.markets.indian_quant import (
+        analyze_previous_session,
+        classify_market_stage,
+        compute_100_point_score,
+        compute_tf_snapshot,
+        deep_analyze_option_chain,
+        detect_trade_strategy,
+    )
+    from datetime import datetime
+    from app.services.markets.indian_quant import IST
+
+    candles = _generate_trending_candles(220, up=True)
+    prev = analyze_previous_session(candles)
+    assert prev["data_status"] == "LIVE"
+    assert prev["key_levels"]["pdh"] >= prev["key_levels"]["pdl"]
+
+    tf_snap = compute_tf_snapshot(candles, "5m")
+    for k in ("supertrend_dir", "adx_14", "fibonacci", "volume_profile_poc", "vwap"):
+        assert k in tf_snap
+
+    # Stage classification: pre-open blocks live entries, intraday allows
+    pre_open = classify_market_stage(datetime(2026, 12, 21, 9, 5, tzinfo=IST))
+    assert pre_open["stage"] == "STAGE_3_PRE_OPENING"
+    assert pre_open["live_entries_allowed"] is False
+
+    intraday = classify_market_stage(datetime(2026, 12, 21, 11, 0, tzinfo=IST))
+    assert intraday["stage"] == "STAGE_5_LIVE_INTRADAY"
+    assert intraday["live_entries_allowed"] is True
+
+    # Honest DATA UNAVAILABLE reduces data_quality_score
+    oc_missing = deep_analyze_option_chain({"status": "DATA UNAVAILABLE", "rows": []}, 24000.0, 0.2)
+    assert oc_missing["data_status"] == "DATA UNAVAILABLE"
+
+    strat = detect_trade_strategy(tf_snap, tf_snap, oc_missing, intraday, "INTRADAY")
+    assert strat["direction"] in ("BUY_CE", "BUY_PE", "NO_TRADE")
+
+    score = compute_100_point_score(
+        tf_snap,
+        {"5m": tf_snap, "15m": tf_snap},
+        oc_missing,
+        {"data_status": "DATA UNAVAILABLE"},
+        {"data_status": "DATA UNAVAILABLE"},
+        {"event_risk_level": "LOW"},
+        "BUY_CE",
+    )
+    assert 0.0 <= score["overall_setup_score"] <= 100.0
+    assert score["sub_scores"]["data_quality_score"] < 60.0
+
+    # Walk-forward / OOS backtest replay
+    eng = IndianMarketEngine()
+    bt = eng.backtest_indian_strategy(candles, index_key="NIFTY", timeframe="5m")
+    assert bt["index"] == "NIFTY 50"
+    assert "out_of_sample_trades" in bt
+    assert "final_capital_inr" in bt

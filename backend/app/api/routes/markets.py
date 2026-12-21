@@ -50,6 +50,14 @@ class IndianAnalyzeRequest(BaseModel):
     index_key: str = "NIFTY"
     timeframe: str = "5m"
     style: str = "SCALPING"
+    allow_three_of_four: bool = False
+
+
+class IndianBacktestRequest(BaseModel):
+    index_key: str = "NIFTY"
+    timeframe: str = "5m"
+    initial_capital_inr: float = 100000.0
+    slippage_pct: float = 0.05
 
 
 class IndianPaperOrderRequest(BaseModel):
@@ -306,29 +314,73 @@ async def indian_analyze(
     key = payload.index_key.upper().strip()
     if key not in INDIAN_INDICES:
         raise HTTPException(status_code=400, detail=f"Unsupported Indian index: {payload.index_key}")
-    result = await indian_engine.analyze_index_signal(key, timeframe=payload.timeframe, style=payload.style)
+    result = await indian_engine.analyze_index_signal(
+        key,
+        timeframe=payload.timeframe,
+        style=payload.style,
+        db=db,
+        user=current_user,
+        allow_three_of_four=payload.allow_three_of_four,
+    )
 
     dec = result.get("decision", "NO TRADE")
+    opinions = result.get("ai_opinions") or {}
     db.add(
         AIConsensus(
             user_id=current_user.id,
             market_type="INDIAN",
-            symbol=result.get("symbol", key)[:20],
+            symbol=f"{key} {result.get('strike_price', '')} {result.get('option_type', '')}".strip()[:20],
             timeframe=payload.timeframe,
             final_decision=dec,
             unanimous=dec in ("BUY CE", "BUY PE"),
             agreement_count=4 if dec in ("BUY CE", "BUY PE") else 0,
             approved_for_risk=dec in ("BUY CE", "BUY PE"),
-            rejection_reason="" if dec in ("BUY CE", "BUY PE") else result.get("technical_explanation", ""),
-            snapshot_hash=hashlib.sha256(f"INDIAN:{key}:{payload.timeframe}".encode()).hexdigest(),
-            gemini_decision=dec,
-            deepseek_decision=dec,
-            openai_decision=dec,
-            anthropic_decision=dec,
+            rejection_reason="" if dec in ("BUY CE", "BUY PE") else result.get("risk_assessment", ""),
+            snapshot_hash=hashlib.sha256(f"INDIAN:{key}:{payload.timeframe}:{result.get('generated_at', '')}".encode()).hexdigest(),
+            gemini_decision=str((opinions.get("gemini") or {}).get("decision", dec))[:20],
+            deepseek_decision=str((opinions.get("deepseek") or {}).get("decision", dec))[:20],
+            openai_decision=str((opinions.get("openai") or {}).get("decision", dec))[:20],
+            anthropic_decision=str((opinions.get("anthropic") or {}).get("decision", dec))[:20],
         )
     )
     db.commit()
     return result
+
+
+@router.get("/api/markets/indian/opportunities")
+async def indian_opportunities(
+    timeframe: str = "5m",
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return await indian_engine.rank_indian_opportunities(timeframe=timeframe, db=db, user=current_user)
+
+
+@router.post("/api/markets/indian/reevaluate")
+async def indian_reevaluate(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    updates = await indian_engine.reevaluate_indian_recommendations(db, current_user.id)
+    return {"checked": True, "updates": updates}
+
+
+@router.post("/api/markets/indian/backtest")
+async def indian_backtest(
+    payload: IndianBacktestRequest,
+    current_user: User = Depends(get_current_user),
+):
+    key = payload.index_key.upper().strip()
+    if key not in INDIAN_INDICES:
+        raise HTTPException(status_code=400, detail=f"Unsupported Indian index: {payload.index_key}")
+    chart = await indian_engine.get_index_candles_and_quote(key, interval=payload.timeframe, limit=240)
+    return indian_engine.backtest_indian_strategy(
+        chart.get("candles") or [],
+        index_key=key,
+        timeframe=payload.timeframe,
+        initial_capital_inr=payload.initial_capital_inr,
+        slippage_pct=payload.slippage_pct,
+    )
 
 
 @router.post("/api/markets/indian/paper/order")
