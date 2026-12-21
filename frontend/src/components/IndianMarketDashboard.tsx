@@ -505,6 +505,14 @@ export default function IndianMarketDashboard({ summary }: { summary: any }) {
               <tbody>
                 {visibleRows.slice(0, 21).map((r: any) => {
                   const isAtm = r.strike === atm;
+                  const ceOi = r.ce?.oi ?? r.ce_oi ?? 0;
+                  const ceIv = r.ce?.iv ?? r.ce_iv ?? 0;
+                  const ceDelta = r.ce?.greeks?.delta ?? r.ce_greeks?.delta ?? "—";
+                  const ceLtp = r.ce?.ltp ?? r.ce_ltp ?? 0;
+                  const peLtp = r.pe?.ltp ?? r.pe_ltp ?? 0;
+                  const peDelta = r.pe?.greeks?.delta ?? r.pe_greeks?.delta ?? "—";
+                  const peIv = r.pe?.iv ?? r.pe_iv ?? 0;
+                  const peOi = r.pe?.oi ?? r.pe_oi ?? 0;
                   return (
                     <tr
                       key={r.strike}
@@ -512,17 +520,17 @@ export default function IndianMarketDashboard({ summary }: { summary: any }) {
                         isAtm ? "bg-amber-500/10" : ""
                       }`}
                     >
-                      <td className="py-2 px-2 text-slate-300">{r.ce?.oi?.toLocaleString("en-IN") ?? 0}</td>
-                      <td className="py-2 px-2 text-slate-400">{r.ce?.iv ?? 0}%</td>
-                      <td className="py-2 px-2 text-slate-400">{r.ce?.greeks?.delta ?? "—"}</td>
+                      <td className="py-2 px-2 text-slate-300">{Number(ceOi).toLocaleString("en-IN")}</td>
+                      <td className="py-2 px-2 text-slate-400">{ceIv}%</td>
+                      <td className="py-2 px-2 text-slate-400">{ceDelta}</td>
                       <td className="py-2 px-2">
                         <button
-                          disabled={paperBusy || !r.ce?.ltp}
-                          onClick={() => handleExecutePaper("CE", r.strike, r.ce.ltp)}
+                          disabled={paperBusy || !ceLtp}
+                          onClick={() => handleExecutePaper("CE", r.strike, ceLtp)}
                           className="font-semibold text-emerald-400 hover:underline"
                           title="Paper Buy CE"
                         >
-                          {r.ce?.ltp ?? "—"}
+                          {ceLtp || "—"}
                         </button>
                       </td>
                       <td className="py-2 px-3 text-center font-bold text-white bg-slate-900/70">
@@ -530,17 +538,17 @@ export default function IndianMarketDashboard({ summary }: { summary: any }) {
                       </td>
                       <td className="py-2 px-2">
                         <button
-                          disabled={paperBusy || !r.pe?.ltp}
-                          onClick={() => handleExecutePaper("PE", r.strike, r.pe.ltp)}
+                          disabled={paperBusy || !peLtp}
+                          onClick={() => handleExecutePaper("PE", r.strike, peLtp)}
                           className="font-semibold text-rose-400 hover:underline"
                           title="Paper Buy PE"
                         >
-                          {r.pe?.ltp ?? "—"}
+                          {peLtp || "—"}
                         </button>
                       </td>
-                      <td className="py-2 px-2 text-slate-400">{r.pe?.greeks?.delta ?? "—"}</td>
-                      <td className="py-2 px-2 text-slate-400">{r.pe?.iv ?? 0}%</td>
-                      <td className="py-2 px-2 text-slate-300">{r.pe?.oi?.toLocaleString("en-IN") ?? 0}</td>
+                      <td className="py-2 px-2 text-slate-400">{peDelta}</td>
+                      <td className="py-2 px-2 text-slate-400">{peIv}%</td>
+                      <td className="py-2 px-2 text-slate-300">{Number(peOi).toLocaleString("en-IN")}</td>
                     </tr>
                   );
                 })}

@@ -312,25 +312,70 @@ class IndianMarketEngine:
             }
         sym = meta["nse_symbol"]
         headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-            "Accept": "application/json",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept": "application/json,text/plain,*/*",
+            "Accept-Language": "en-US,en;q=0.9",
             "Referer": "https://www.nseindia.com/option-chain",
         }
         try:
-            async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
-                await client.get("https://www.nseindia.com", headers=headers)
-                r = await client.get(f"https://www.nseindia.com/api/option-chain-indices?symbol={sym}", headers=headers)
-                if r.status_code != 200:
-                    raise RuntimeError(f"NSE HTTP {r.status_code}")
-                data = r.json()
+            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
+                await client.get("https://www.nseindia.com/option-chain", headers=headers)
+
+                # Primary: NSE v3 option-chain flow (classic option-chain-indices returns 404)
+                expiries: List[str] = []
+                active_exp: Optional[str] = expiry
+                data: Optional[Dict[str, Any]] = None
+                try:
+                    info_r = await client.get(
+                        f"https://www.nseindia.com/api/option-chain-contract-info?symbol={sym}",
+                        headers=headers,
+                    )
+                    if info_r.status_code == 200:
+                        expiries = (info_r.json() or {}).get("expiryDates") or []
+                        if not active_exp or active_exp not in expiries:
+                            active_exp = expiries[0] if expiries else None
+                    if active_exp:
+                        v3_r = await client.get(
+                            f"https://www.nseindia.com/api/option-chain-v3?type=Indices&symbol={sym}&expiry={active_exp}",
+                            headers=headers,
+                        )
+                        if v3_r.status_code == 200:
+                            data = v3_r.json()
+                except Exception:
+                    data = None
+
+                # Fallback: legacy endpoint if v3 wasn't returned
+                if not data:
+                    r = await client.get(
+                        f"https://www.nseindia.com/api/option-chain-indices?symbol={sym}",
+                        headers=headers,
+                    )
+                    if r.status_code != 200:
+                        raise RuntimeError(f"NSE HTTP {r.status_code}")
+                    data = r.json()
+
                 records = data.get("records") or {}
-                expiries = records.get("expiryDates") or []
-                active_exp = expiry if (expiry and expiry in expiries) else (expiries[0] if expiries else None)
+                if not expiries:
+                    expiries = records.get("expiryDates") or []
+                active_exp = expiry if (expiry and expiry in expiries) else (active_exp or (expiries[0] if expiries else None))
                 spot = float(records.get("underlyingValue") or 0.0)
-                raw_rows = [x for x in (records.get("data") or []) if not active_exp or x.get("expiryDate") == active_exp]
+                raw_rows = [
+                    x for x in (records.get("data") or [])
+                    if not active_exp or not x.get("expiryDate") or x.get("expiryDate") == active_exp
+                ]
 
                 if not raw_rows or spot <= 0:
                     raise RuntimeError("Empty NSE option chain payload")
+
+                # Compute time-to-expiry in years from active_exp (e.g., '22-Dec-2026')
+                t_years = 7.0 / 365.0
+                if active_exp:
+                    try:
+                        exp_dt = datetime.strptime(active_exp, "%d-%b-%Y").replace(hour=15, minute=30, tzinfo=IST)
+                        secs = max(3600.0, (exp_dt - datetime.now(IST)).total_seconds())
+                        t_years = secs / (365.0 * 86400.0)
+                    except Exception:
+                        t_years = 7.0 / 365.0
 
                 step = meta["strike_step"]
                 atm = round(spot / step) * step
@@ -355,8 +400,8 @@ class IndianMarketEngine:
 
                     ce_iv = float(ce.get("impliedVolatility") or 14.0) / 100.0
                     pe_iv = float(pe.get("impliedVolatility") or 14.0) / 100.0
-                    ce_g = compute_bs_greeks(spot, sp, 7 / 365.0, max(ce_iv, 0.05), "CE")
-                    pe_g = compute_bs_greeks(spot, sp, 7 / 365.0, max(pe_iv, 0.05), "PE")
+                    ce_g = compute_bs_greeks(spot, sp, t_years, max(ce_iv, 0.05), "CE")
+                    pe_g = compute_bs_greeks(spot, sp, t_years, max(pe_iv, 0.05), "PE")
 
                     rows_out.append({
                         "strike": sp,
