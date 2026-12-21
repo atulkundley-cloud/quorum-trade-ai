@@ -76,7 +76,7 @@ export default function IndianMarketDashboard({ summary }: { summary: any }) {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     try {
       const [ch, oc] = await Promise.all([
-        apiFetch(`/api/markets/indian/chart/${selectedIndex}?interval=${timeframe}&limit=100`),
+        apiFetch(`/api/markets/indian/chart/${selectedIndex}?interval=${timeframe}&limit=240`),
         apiFetch(
           `/api/markets/indian/option-chain/${selectedIndex}${
             selectedExpiry ? `?expiry=${encodeURIComponent(selectedExpiry)}` : ""

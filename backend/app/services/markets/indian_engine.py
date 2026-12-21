@@ -67,14 +67,14 @@ INDIAN_INDICES: Dict[str, Dict[str, Any]] = {
 }
 
 _YF_INTERVALS = {
-    "1m": ("1m", "1d", 60_000),
-    "3m": ("5m", "1d", 180_000),
-    "5m": ("5m", "5d", 300_000),
-    "15m": ("15m", "5d", 900_000),
+    "1m": ("1m", "5d", 60_000),
+    "3m": ("5m", "5d", 180_000),
+    "5m": ("5m", "1mo", 300_000),
+    "15m": ("15m", "1mo", 900_000),
     "30m": ("30m", "1mo", 1_800_000),
-    "1h": ("60m", "1mo", 3_600_000),
-    "4h": ("60m", "3mo", 14_400_000),
-    "1d": ("1d", "1y", 86_400_000),
+    "1h": ("60m", "3mo", 3_600_000),
+    "4h": ("60m", "6mo", 14_400_000),
+    "1d": ("1d", "2y", 86_400_000),
 }
 
 AI_INDIAN_ROLES = {
@@ -188,7 +188,16 @@ class IndianMarketEngine:
 
         c_meta = chart.get("meta") or {}
         price = float(c_meta.get("regularMarketPrice") or (candles[-1]["close"] if candles else 0.0))
-        prev = float(c_meta.get("chartPreviousClose") or c_meta.get("previousClose") or price or 1.0)
+        # Always prefer yesterday's close (previousClose), NOT chartPreviousClose (which is start of multi-day range!)
+        prev = float(c_meta.get("previousClose") or c_meta.get("regularMarketPreviousClose") or c_meta.get("chartPreviousClose") or price or 1.0)
+        if not c_meta.get("previousClose") and len(candles) >= 2:
+            # Compute previous calendar day's last candle close accurately
+            last_day = datetime.fromtimestamp(candles[-1]["open_time"] / 1000.0, tz=IST).date()
+            prev_day_candles = [
+                x for x in candles if datetime.fromtimestamp(x["open_time"] / 1000.0, tz=IST).date() < last_day
+            ]
+            if prev_day_candles:
+                prev = float(prev_day_candles[-1]["close"])
         chg = round(price - prev, 2)
         chg_pct = round((chg / prev) * 100.0, 2) if prev > 0 else 0.0
 

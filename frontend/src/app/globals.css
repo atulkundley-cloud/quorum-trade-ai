@@ -68,6 +68,79 @@ body::before {
   border-radius: 16px;
 }
 
+/* Automatic light-theme contrast harmony for shared Crypto/Admin/Settings legacy cards */
+.nt-card,
+.nt-ai-card {
+  color: #0f172a;
+}
+
+.nt-card [class*="text-[#edf5ff]"],
+.nt-card [class*="text-[#e8f2ff]"],
+.nt-card [class*="text-[#f2fbff]"],
+.nt-card [class*="text-[#cfe0f4]"],
+.nt-card [class*="text-[#e2eeff]"],
+.nt-card .text-slate-100,
+.nt-card .text-slate-200,
+.nt-ai-card [class*="text-[#edf5ff]"],
+.nt-ai-card [class*="text-[#e8f2ff]"],
+.nt-ai-card .text-white {
+  color: #0f172a !important;
+}
+
+.nt-card [class*="text-[#8294ad]"],
+.nt-card [class*="text-[#91a3bb]"],
+.nt-card [class*="text-[#7186a1]"],
+.nt-card [class*="text-[#a8bad0]"],
+.nt-card .text-slate-400,
+.nt-card .text-slate-300,
+.nt-ai-card [class*="text-[#8294ad]"] {
+  color: #475569 !important;
+}
+
+.nt-card [class*="bg-[#080d18]"],
+.nt-card [class*="bg-[#090d14]"],
+.nt-card [class*="bg-[#0b1322]"],
+.nt-card [class*="bg-[#0d131d]"],
+.nt-card [class*="bg-[#0e1727]"],
+.nt-card [class*="bg-[#101e30]"],
+.nt-card [class*="bg-[#14243a]"],
+.nt-ai-card [class*="bg-[#080d18]"],
+.nt-ai-card [class*="bg-[#101e30]"] {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+.nt-card [class*="border-[#1"],
+.nt-card [class*="border-[#2"],
+.nt-card [class*="border-[#3"],
+.nt-ai-card [class*="border-[#1"],
+.nt-ai-card [class*="border-[#2"] {
+  border-color: #e2e8f0 !important;
+}
+
+.nt-card input,
+.nt-card select,
+.nt-card textarea {
+  color: #0f172a;
+}
+
+/* Keep primary action button text crisp white */
+.nt-card button.bg-sky-600,
+.nt-card button.bg-emerald-600,
+.nt-card button.bg-rose-600,
+.nt-card button.bg-slate-900 {
+  color: #ffffff !important;
+}
+
+/* Ensure main hero title & subtitle on Crypto Dashboard stay crisp on light background */
+main h1[class*="text-[#edf5ff]"] {
+  color: #0f172a !important;
+}
+main p[class*="text-[#8294ad]"] {
+  color: #475569 !important;
+}
+
 @keyframes nt-orbit {
   to {
     transform: rotate(360deg);

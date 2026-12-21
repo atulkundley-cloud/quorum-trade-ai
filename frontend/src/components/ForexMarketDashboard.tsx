@@ -2,69 +2,19 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
-
-interface Candle {
-  time: number;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-}
+import CleanMarketChart from "@/components/CleanMarketChart";
 
 const FX_PAIRS = [
-  { key: "EURUSD", label: "EUR/USD" },
-  { key: "GBPUSD", label: "GBP/USD" },
-  { key: "USDJPY", label: "USD/JPY" },
-  { key: "USDCHF", label: "USD/CHF" },
-  { key: "AUDUSD", label: "AUD/USD" },
-  { key: "USDCAD", label: "USD/CAD" },
-  { key: "NZDUSD", label: "NZD/USD" },
+  { key: "EURUSD", label: "EUR/USD", decimals: 5 },
+  { key: "GBPUSD", label: "GBP/USD", decimals: 5 },
+  { key: "USDJPY", label: "USD/JPY", decimals: 3 },
+  { key: "USDCHF", label: "USD/CHF", decimals: 5 },
+  { key: "AUDUSD", label: "AUD/USD", decimals: 5 },
+  { key: "USDCAD", label: "USD/CAD", decimals: 5 },
+  { key: "NZDUSD", label: "NZD/USD", decimals: 5 },
 ];
 
 const TIMEFRAMES = ["1m", "5m", "15m", "30m", "1h", "1d"];
-
-function ForexCandles({ candles }: { candles: Candle[] }) {
-  if (!candles || candles.length === 0) {
-    return (
-      <div className="h-64 flex items-center justify-center text-xs text-slate-500 border border-slate-800/80 rounded-xl bg-[#080e1a]">
-        No candle data available for this currency pair.
-      </div>
-    );
-  }
-  const slice = candles.slice(-60);
-  const minLow = Math.min(...slice.map((c) => c.low));
-  const maxHigh = Math.max(...slice.map((c) => c.high));
-  const range = Math.max(maxHigh - minLow, 0.00001);
-  const w = 720;
-  const h = 240;
-  const pad = 16;
-  const colW = (w - pad * 2) / slice.length;
-
-  return (
-    <div className="w-full overflow-hidden rounded-xl border border-slate-800/80 bg-[#080e1a] p-2">
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-56 sm:h-64">
-        {slice.map((c, idx) => {
-          const x = pad + idx * colW + colW / 2;
-          const yHigh = pad + ((maxHigh - c.high) / range) * (h - pad * 2);
-          const yLow = pad + ((maxHigh - c.low) / range) * (h - pad * 2);
-          const yOpen = pad + ((maxHigh - c.open) / range) * (h - pad * 2);
-          const yClose = pad + ((maxHigh - c.close) / range) * (h - pad * 2);
-          const bull = c.close >= c.open;
-          const color = bull ? "#38bdf8" : "#fb7185";
-          const bodyTop = Math.min(yOpen, yClose);
-          const bodyH = Math.max(1.5, Math.abs(yClose - yOpen));
-          const bw = Math.max(2, colW * 0.6);
-          return (
-            <g key={`${c.time}-${idx}`}>
-              <line x1={x} y1={yHigh} x2={x} y2={yLow} stroke={color} strokeWidth={1.2} />
-              <rect x={x - bw / 2} y={bodyTop} width={bw} height={bodyH} fill={color} rx={1} />
-            </g>
-          );
-        })}
-      </svg>
-    </div>
-  );
-}
 
 export default function ForexMarketDashboard({ summary }: { summary: any }) {
   const [selectedPair, setSelectedPair] = useState("EURUSD");
@@ -77,17 +27,30 @@ export default function ForexMarketDashboard({ summary }: { summary: any }) {
   const [units, setUnits] = useState(1000);
   const [paperBusy, setPaperBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<string>("");
+
+  const activePair = FX_PAIRS.find((p) => p.key === selectedPair) || FX_PAIRS[0];
 
   const loadAll = useCallback(async () => {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     try {
       const [ov, ch, pos] = await Promise.all([
         apiFetch("/api/markets/forex/overview"),
-        apiFetch(`/api/markets/forex/chart/${selectedPair}?interval=${timeframe}&limit=100`),
+        apiFetch(`/api/markets/forex/chart/${selectedPair}?interval=${timeframe}&limit=240`),
         apiFetch("/api/positions?status=OPEN&market_type=FOREX"),
       ]);
       setOverview(ov);
       setChartData(ch);
       setPositions(Array.isArray(pos) ? pos : []);
+      setLastUpdated(
+        new Date().toLocaleTimeString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        })
+      );
     } catch {
       // handled gracefully
     }
@@ -95,7 +58,7 @@ export default function ForexMarketDashboard({ summary }: { summary: any }) {
 
   useEffect(() => {
     loadAll();
-    const t = setInterval(loadAll, 20000);
+    const t = setInterval(loadAll, 8000);
     return () => clearInterval(t);
   }, [loadAll]);
 
@@ -135,7 +98,7 @@ export default function ForexMarketDashboard({ summary }: { summary: any }) {
           take_profit: tp ?? null,
         }),
       });
-      setStatusMsg(`Forex Paper ${side} filled for ${selectedPair} (${units} units)`);
+      setStatusMsg(`Forex Demo ${side} filled for ${selectedPair} (${units} units)`);
       await loadAll();
     } catch (err: any) {
       setStatusMsg(err?.message || "Forex paper order failed.");
@@ -161,36 +124,42 @@ export default function ForexMarketDashboard({ summary }: { summary: any }) {
   const tech = chartData?.technicals || {};
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl border border-[#1d2e45] bg-[#0b1322] p-5">
+    <div className="space-y-5 text-slate-900">
+      {/* Clean Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white shadow-sm p-5">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
-            <span className="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/30">FOREX MARKET</span>
-            <span className="text-slate-400">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 font-semibold">
+              FOREX MARKET
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-medium">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              Auto-Live {lastUpdated ? `· ${lastUpdated} IST` : ""}
+            </span>
+            <span className="text-slate-500">
               Active Session:{" "}
-              <b className="text-white">
+              <b className="text-slate-900">
                 {overview?.session?.session || overview?.session?.status || "WEEKEND / CLOSED"}
               </b>
             </span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white mt-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 mt-1.5">
             Global FX Pairs, Spreads &amp; Session Intelligence
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="rounded-xl border border-slate-800 bg-[#080f1c] px-4 py-2 text-right">
-            <div className="text-[10px] uppercase tracking-wider text-slate-400">Forex Paper Balance</div>
-            <div className="text-base font-bold text-sky-400">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-right">
+            <div className="text-[10px] uppercase tracking-wider text-slate-500">Forex Demo Balance</div>
+            <div className="text-base font-bold text-sky-700 tabular-nums">
               ${(paperAcc?.balance ?? 1000).toLocaleString("en-US", { minimumFractionDigits: 2 })}
             </div>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-[#080f1c] px-4 py-2 text-right">
-            <div className="text-[10px] uppercase tracking-wider text-slate-400">Realised P&amp;L</div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-right">
+            <div className="text-[10px] uppercase tracking-wider text-slate-500">Realised P&amp;L</div>
             <div
-              className={`text-base font-bold ${
-                (paperAcc?.realised_pnl ?? 0) >= 0 ? "text-emerald-400" : "text-rose-400"
+              className={`text-base font-bold tabular-nums ${
+                (paperAcc?.realised_pnl ?? 0) >= 0 ? "text-emerald-600" : "text-rose-600"
               }`}
             >
               {(paperAcc?.realised_pnl ?? 0) >= 0 ? "+" : ""}$
@@ -201,7 +170,7 @@ export default function ForexMarketDashboard({ summary }: { summary: any }) {
       </div>
 
       {statusMsg && (
-        <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-2.5 text-xs text-sky-200">
+        <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs text-sky-900 font-medium">
           {statusMsg}
         </div>
       )}
@@ -209,23 +178,26 @@ export default function ForexMarketDashboard({ summary }: { summary: any }) {
       {/* FX Pairs Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
         {FX_PAIRS.map((p) => {
-          const item = (overview?.pairs || []).find((x: any) => x.key === p.key);
+          const item = (overview?.pairs || []).find((x: any) => x.key === p.key || x.pair_key === p.key);
           const active = selectedPair === p.key;
-          const chg = item?.change_pct ?? 0;
+          const chg = Number(item?.change_pct ?? 0);
           return (
             <button
               key={p.key}
+              type="button"
               onClick={() => setSelectedPair(p.key)}
-              className={`text-left rounded-xl border p-3 transition-all ${
-                active ? "border-sky-400/60 bg-[#112036]" : "border-slate-800 bg-[#0b1322] hover:border-slate-700"
+              className={`text-left rounded-xl border p-3 transition-all shadow-sm ${
+                active
+                  ? "border-sky-500 bg-sky-50/70 ring-1 ring-sky-500/20"
+                  : "border-slate-200 bg-white hover:border-slate-300"
               }`}
             >
-              <div className="text-[11px] font-bold text-white">{p.label}</div>
-              <div className="text-sm font-mono font-semibold text-slate-100 mt-1">
-                {item?.price ? item.price.toFixed(p.key.includes("JPY") ? 3 : 5) : "—"}
+              <div className="text-[11px] font-bold text-slate-900">{p.label}</div>
+              <div className="text-sm font-mono font-bold text-slate-900 mt-1 tabular-nums">
+                {item?.price ? Number(item.price).toFixed(p.decimals) : "—"}
               </div>
               <div className="flex items-center justify-between text-[10px] mt-1">
-                <span className={chg >= 0 ? "text-emerald-400" : "text-rose-400"}>
+                <span className={`font-semibold ${chg >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
                   {chg >= 0 ? "+" : ""}
                   {chg.toFixed(2)}%
                 </span>
@@ -238,25 +210,28 @@ export default function ForexMarketDashboard({ summary }: { summary: any }) {
 
       {/* Chart + AI Signal Split */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-        <div className="xl:col-span-2 rounded-2xl border border-slate-800 bg-[#0b1322] p-5 space-y-4">
+        <div className="xl:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-sm p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-white">
-                {chartData?.pair || selectedPair} ({timeframe})
+              <h2 className="text-base font-bold text-slate-900">
+                {chartData?.pair || activePair.label} Live Chart ({timeframe})
               </h2>
-              <p className="text-[11px] text-slate-400">
-                Bid: <b className="text-slate-200">{chartData?.bid ?? "—"}</b> • Ask:{" "}
-                <b className="text-slate-200">{chartData?.ask ?? "—"}</b> • Spread:{" "}
-                <b className="text-sky-300">{chartData?.spread_pips ?? "—"} pips</b>
+              <p className="text-[11px] text-slate-500">
+                Bid: <b className="text-slate-900">{chartData?.bid ?? "—"}</b> • Ask:{" "}
+                <b className="text-slate-900">{chartData?.ask ?? "—"}</b> • Spread:{" "}
+                <b className="text-sky-700">{chartData?.spread_pips ?? "—"} pips</b>
               </p>
             </div>
             <div className="flex flex-wrap gap-1">
               {TIMEFRAMES.map((tf) => (
                 <button
                   key={tf}
+                  type="button"
                   onClick={() => setTimeframe(tf)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium ${
-                    timeframe === tf ? "bg-sky-500 text-slate-950 font-semibold" : "bg-slate-900 text-slate-400 hover:text-white"
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                    timeframe === tf
+                      ? "bg-sky-600 text-white border-sky-600"
+                      : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
                   }`}
                 >
                   {tf}
@@ -265,106 +240,113 @@ export default function ForexMarketDashboard({ summary }: { summary: any }) {
             </div>
           </div>
 
-          <ForexCandles candles={chartData?.candles || []} />
+          <CleanMarketChart
+            candles={chartData?.candles || []}
+            symbol={activePair.label}
+            decimals={activePair.decimals}
+          />
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
             {[
-              { label: "EMA 9 / 21", val: `${tech.ema9 ?? "—"} / ${tech.ema21 ?? "—"}` },
-              { label: "EMA 50", val: tech.ema50 ?? "—" },
-              { label: "RSI (14)", val: tech.rsi14 ?? "—" },
+              { label: "EMA 9 / 21", val: `${tech.ema_9 ?? tech.ema9 ?? "—"} / ${tech.ema_21 ?? tech.ema21 ?? "—"}` },
+              { label: "EMA 50", val: tech.ema_50 ?? tech.ema50 ?? "—" },
+              { label: "RSI (14)", val: tech.rsi_14 ?? tech.rsi14 ?? "—" },
               { label: "MACD Hist", val: tech.macd_hist ?? "—" },
-              { label: "ATR (14)", val: tech.atr14 ?? "—" },
+              { label: "ATR (14)", val: tech.atr_14 ?? tech.atr14 ?? "—" },
               { label: "Bollinger Upper", val: tech.bb_upper ?? "—" },
               { label: "Bollinger Lower", val: tech.bb_lower ?? "—" },
               { label: "Trend", val: tech.trend ?? "—" },
             ].map((t) => (
-              <div key={t.label} className="rounded-lg border border-slate-800/80 bg-[#080f1c] px-3 py-2">
-                <div className="text-[10px] text-slate-500">{t.label}</div>
-                <div className="text-xs font-mono font-semibold text-slate-200 mt-0.5">{t.val}</div>
+              <div key={t.label} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                <div className="text-[10px] font-medium text-slate-500">{t.label}</div>
+                <div className="text-xs font-mono font-bold text-slate-900 mt-0.5">{t.val}</div>
               </div>
             ))}
           </div>
         </div>
 
         {/* Forex AI Recommendation + Quick Paper Execution */}
-        <div className="rounded-2xl border border-slate-800 bg-[#0b1322] p-5 space-y-4">
+        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-white">Forex AI Signal Engine</h2>
-            <span className="text-[10px] px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">
+            <h2 className="text-sm font-bold text-slate-900">Forex AI Signal Engine</h2>
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
               FX QUANT
             </span>
           </div>
 
           <button
+            type="button"
             disabled={analyzing}
             onClick={handleAnalyze}
-            className="w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-500 text-slate-950 font-bold text-xs shadow-lg shadow-sky-500/15 disabled:opacity-60"
+            className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs disabled:opacity-60"
           >
-            {analyzing ? "Analyzing Currency Pair..." : `Analyze ${selectedPair}`}
+            {analyzing ? "Analyzing Currency Pair..." : `Analyze ${activePair.label}`}
           </button>
 
           {aiSignal && (
-            <div className="rounded-xl border border-slate-800 bg-[#080f1c] p-4 space-y-2.5 text-xs">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
                 <span
-                  className={`px-2.5 py-1 rounded-md font-bold ${
+                  className={`px-2.5 py-1 rounded-lg font-bold ${
                     aiSignal.decision === "BUY"
-                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                      ? "bg-emerald-600 text-white"
                       : aiSignal.decision === "SELL"
-                      ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
-                      : "bg-slate-800 text-slate-300"
+                      ? "bg-rose-600 text-white"
+                      : "bg-slate-200 text-slate-800"
                   }`}
                 >
                   {aiSignal.decision}
                 </span>
-                <span className="text-slate-400">
-                  Confidence: <b className="text-white">{aiSignal.confidence}%</b>
+                <span className="text-slate-600">
+                  Confidence: <b className="text-slate-900">{aiSignal.confidence}%</b>
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2 text-[11px]">
                 <div>
                   <div className="text-slate-500">Entry</div>
-                  <div className="font-mono text-white">{aiSignal.entry_price ?? "—"}</div>
+                  <div className="font-mono font-bold text-slate-900">{aiSignal.entry_price ?? "—"}</div>
                 </div>
                 <div>
                   <div className="text-slate-500">Stop Loss</div>
-                  <div className="font-mono text-rose-400">{aiSignal.stop_loss ?? "—"}</div>
+                  <div className="font-mono font-bold text-rose-600">{aiSignal.stop_loss ?? "—"}</div>
                 </div>
                 <div>
                   <div className="text-slate-500">Target 1</div>
-                  <div className="font-mono text-emerald-400">{aiSignal.target_1 ?? "—"}</div>
+                  <div className="font-mono font-bold text-emerald-600">{aiSignal.target_1 ?? "—"}</div>
                 </div>
               </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed border-t border-slate-800 pt-2">
+              <p className="text-[11px] text-slate-600 leading-relaxed border-t border-slate-200 pt-2">
                 {aiSignal.market_analysis}
               </p>
             </div>
           )}
 
-          <div className="border-t border-slate-800 pt-4 space-y-2.5">
-            <div className="text-xs font-semibold text-white">Paper FX Order (Units)</div>
+          <div className="border-t border-slate-200 pt-4 space-y-2.5">
+            <div className="text-xs font-bold text-slate-900">Demo FX Order (Units)</div>
             <input
               type="number"
               min={100}
               step={100}
               value={units}
               onChange={(e) => setUnits(Math.max(100, Number(e.target.value) || 1000))}
-              className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-xs text-white"
+              className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-900"
             />
             <div className="grid grid-cols-2 gap-2">
               <button
+                type="button"
                 disabled={paperBusy}
                 onClick={() => handlePaperOrder("BUY", aiSignal?.entry_price, aiSignal?.stop_loss, aiSignal?.target_1)}
-                className="py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
+                className="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
               >
-                Paper BUY
+                Demo BUY
               </button>
               <button
+                type="button"
                 disabled={paperBusy}
                 onClick={() => handlePaperOrder("SELL", aiSignal?.entry_price, aiSignal?.stop_loss, aiSignal?.target_1)}
-                className="py-2 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs"
+                className="py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs"
               >
-                Paper SELL
+                Demo SELL
               </button>
             </div>
           </div>
@@ -372,26 +354,27 @@ export default function ForexMarketDashboard({ summary }: { summary: any }) {
       </div>
 
       {/* Isolated Forex Open Paper Positions */}
-      <div className="rounded-2xl border border-slate-800 bg-[#0b1322] p-5 space-y-3">
-        <h2 className="text-sm font-semibold text-white">Forex Open Paper Positions ({positions.length})</h2>
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 space-y-3">
+        <h2 className="text-sm font-bold text-slate-900">Forex Open Demo Positions ({positions.length})</h2>
         {positions.length === 0 ? (
-          <div className="text-xs text-slate-500">No open Forex paper positions.</div>
+          <div className="text-xs text-slate-500">No open Forex demo positions.</div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {positions.map((pos) => (
-              <div key={pos.id} className="rounded-xl border border-slate-800 bg-[#080f1c] p-4 flex items-center justify-between gap-3">
+              <div key={pos.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4 flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs font-bold text-white">
+                  <div className="text-xs font-bold text-slate-900">
                     {pos.symbol} • {pos.side}
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
+                  <div className="text-[11px] text-slate-600 mt-0.5">
                     Units: {pos.quantity} • Entry: {pos.entry_price} • SL: {pos.stop_loss_price ?? "—"} • TP: {pos.take_profit_price ?? "—"}
                   </div>
                 </div>
                 <button
+                  type="button"
                   disabled={paperBusy}
                   onClick={() => handleClosePosition(pos)}
-                  className="px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-semibold hover:bg-rose-500/30"
+                  className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
                 >
                   Close FX
                 </button>

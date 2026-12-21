@@ -304,7 +304,7 @@ async def indian_chart(
     key = index_key.upper().strip()
     if key not in INDIAN_INDICES:
         raise HTTPException(status_code=400, detail=f"Unsupported Indian index: {index_key}")
-    data = await indian_engine.get_index_candles_and_quote(key, interval=interval, limit=min(limit, 240))
+    data = await indian_engine.get_index_candles_and_quote(key, interval=interval, limit=min(limit, 300))
     data["technicals"] = indian_engine.compute_indian_technicals(data.get("candles") or [])
     return data
 
@@ -759,7 +759,7 @@ async def forex_chart(
     key = pair_key.upper().replace("/", "").strip()
     if key not in FOREX_PAIRS:
         raise HTTPException(status_code=400, detail=f"Unsupported Forex pair: {pair_key}")
-    return await forex_engine.get_pair_data(key, interval=interval, limit=min(limit, 240))
+    return await forex_engine.get_pair_data(key, interval=interval, limit=min(limit, 300))
 
 
 @router.post("/api/markets/forex/analyze")
