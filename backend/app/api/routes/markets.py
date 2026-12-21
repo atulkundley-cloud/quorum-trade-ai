@@ -1,4 +1,6 @@
+import asyncio
 import hashlib
+import json
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -19,6 +21,9 @@ from app.db.models import (
     UserSettings,
 )
 from app.db.session import get_db
+from app.core.security import decrypt_secret
+from app.services.ai.consensus import UnanimousConsensusEngine
+from app.services.ai.shared import resolve_effective_ai_providers
 from app.services.markets.forex_engine import FOREX_PAIRS, ForexMarketEngine
 from app.services.markets.indian_engine import INDIAN_INDICES, IndianMarketEngine
 
@@ -58,6 +63,17 @@ class IndianBacktestRequest(BaseModel):
     timeframe: str = "5m"
     initial_capital_inr: float = 100000.0
     slippage_pct: float = 0.05
+
+
+class IndianChatRequest(BaseModel):
+    message: str
+    index_key: str = "NIFTY"
+    timeframe: str = "5m"
+
+
+class IndianPaperFundRequest(BaseModel):
+    amount_inr: float
+    action: str = "ADD"  # ADD | WITHDRAW | RESET
 
 
 class IndianPaperOrderRequest(BaseModel):
@@ -383,6 +399,167 @@ async def indian_backtest(
     )
 
 
+@router.post("/api/markets/indian/chat")
+async def indian_market_chat(
+    payload: IndianChatRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    question = (payload.message or "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="Please enter a question.")
+    key = payload.index_key.upper().strip()
+    if key not in INDIAN_INDICES:
+        key = "NIFTY"
+
+    chart_task = indian_engine.get_index_candles_and_quote(key, interval=payload.timeframe, limit=80)
+    oc_task = indian_engine.get_option_chain(key)
+    ov_task = indian_engine.get_market_overview()
+    chart_res, oc_res, ov_res = await asyncio.gather(chart_task, oc_task, ov_task, return_exceptions=True)
+
+    spot = float(chart_res.get("price") or 0.0) if not isinstance(chart_res, Exception) else 0.0
+    tech = indian_engine.compute_indian_technicals(chart_res.get("candles") or []) if not isinstance(chart_res, Exception) else {}
+    oc = oc_res if not isinstance(oc_res, Exception) else {"status": "DATA UNAVAILABLE"}
+    ov = ov_res if not isinstance(ov_res, Exception) else {}
+
+    context = {
+        "index": INDIAN_INDICES[key]["name"],
+        "timeframe": payload.timeframe,
+        "spot_price": spot,
+        "change_pct": chart_res.get("change_pct") if not isinstance(chart_res, Exception) else 0.0,
+        "session": ov.get("session"),
+        "india_vix": ov.get("india_vix"),
+        "technicals": {
+            "ema_9": tech.get("ema_9"),
+            "ema_20": tech.get("ema_20"),
+            "ema_50": tech.get("ema_50"),
+            "ema_200": tech.get("ema_200"),
+            "rsi_14": tech.get("rsi_14"),
+            "macd_hist": tech.get("macd_hist"),
+            "vwap": tech.get("vwap"),
+            "atr_14": tech.get("atr_14"),
+            "cpr": tech.get("cpr"),
+            "pdh": tech.get("pdh"),
+            "pdl": tech.get("pdl"),
+            "breakout_signal": tech.get("breakout_signal"),
+        },
+        "option_chain": {
+            "status": oc.get("status"),
+            "selected_expiry": oc.get("selected_expiry"),
+            "atm_strike": oc.get("atm_strike"),
+            "pcr": oc.get("pcr"),
+            "max_pain": oc.get("max_pain"),
+            "highest_call_oi": oc.get("highest_call_oi"),
+            "highest_put_oi": oc.get("highest_put_oi"),
+        },
+    }
+
+    # Try user's enabled AI providers first (no fabricated LLM replies!)
+    providers = resolve_effective_ai_providers(db, current_user)
+    preferred_order = ("gemini", "openai", "deepseek", "anthropic", "meta")
+    prov_map = {p.provider_key: p for p in providers if p.enabled and p.encrypted_api_key}
+    for pk in preferred_order:
+        p = prov_map.get(pk)
+        if not p:
+            continue
+        try:
+            api_key = decrypt_secret(p.encrypted_api_key)
+            inst = UnanimousConsensusEngine.build_provider(
+                provider_key=pk,
+                api_key=api_key,
+                model_name=p.model_name,
+                timeout_seconds=min(20, p.timeout_seconds or 15),
+                max_retries=1,
+                temperature=0.3,
+            )
+            prompt = (
+                "You are a senior Indian Stock Market & Index Options research analyst inside QuorumTrade AI. "
+                "Answer the user's question clearly, concisely, and practically in the SAME language the user used "
+                "(Hinglish if they ask in Hinglish/Hindi, English if English). "
+                "Use ONLY the live market numbers below; never invent prices or guarantee profits. "
+                "Return valid JSON only: {\"reply\": \"your concise structured answer\"}\n\n"
+                f"Live Market Data:\n{json.dumps(context, default=str)}\n\n"
+                f"User Question: {question}"
+            )
+            raw = await asyncio.wait_for(inst._call_api(prompt), timeout=20)
+            reply_text = raw
+            try:
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict) and parsed.get("reply"):
+                    reply_text = str(parsed["reply"])
+            except Exception:
+                pass
+            return {
+                "reply": reply_text.strip(),
+                "source": f"ai:{pk}",
+                "model": p.model_name,
+                "context_snapshot": context,
+            }
+        except Exception:
+            continue
+
+    # Honest quantitative fallback when no AI key is configured/available
+    trend_txt = "Bullish" if (tech.get("ema_9", 0) > tech.get("ema_20", 0) and spot > tech.get("vwap", spot)) else (
+        "Bearish" if (tech.get("ema_9", 0) < tech.get("ema_20", 0) and spot < tech.get("vwap", spot)) else "Sideways / Mixed"
+    )
+    pcr_txt = f"PCR {oc.get('pcr')} | Max Pain {oc.get('max_pain')}" if oc.get("status") == "LIVE" else "Option Chain abhi unavailable hai"
+    res_txt = f"Resistance (PDH): ₹{tech.get('pdh')} | Support (PDL): ₹{tech.get('pdl')}" if tech.get("pdh") else ""
+    fallback = (
+        f"📊 **{INDIAN_INDICES[key]['name']} Live Snapshot (₹{spot:,.2f})**\n"
+        f"• **Trend ({payload.timeframe}):** {trend_txt} (EMA 9: {tech.get('ema_9')}, EMA 20: {tech.get('ema_20')}, VWAP: {tech.get('vwap')}, RSI: {tech.get('rsi_14')})\n"
+        f"• **Key Levels:** {res_txt}\n"
+        f"• **Option Chain:** {pcr_txt}\n"
+        f"• **India VIX:** {ov.get('india_vix') if ov.get('india_vix') is not None else 'N/A'}\n"
+        f"• **Note:** Abhi koi active AI API key configured nahi thi (ya timeout hui), isliye ye direct quantitative live analysis hai. Detailed AI conversational reply ke liye AI Config mein key enable karein."
+    )
+    return {
+        "reply": fallback,
+        "source": "quant_engine",
+        "model": "quantitative-snapshot",
+        "context_snapshot": context,
+    }
+
+
+@router.post("/api/markets/indian/paper/fund")
+def indian_paper_fund(
+    payload: IndianPaperFundRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _ensure_market_accounts(db, current_user.id)
+    acc = (
+        db.query(MarketPaperAccount)
+        .filter(MarketPaperAccount.user_id == current_user.id, MarketPaperAccount.market_type == "INDIAN")
+        .first()
+    )
+    if not acc:
+        raise HTTPException(status_code=404, detail="Indian paper account not found")
+    act = payload.action.upper().strip()
+    if act == "RESET":
+        bal = max(1000.0, float(payload.amount_inr or 100000.0))
+        acc.balance = bal
+        acc.initial_balance = bal
+        acc.realised_pnl = 0.0
+        acc.fees_paid = 0.0
+    elif act == "ADD":
+        if payload.amount_inr <= 0:
+            raise HTTPException(status_code=400, detail="Amount must be positive")
+        acc.balance += float(payload.amount_inr)
+        acc.initial_balance += float(payload.amount_inr)
+    elif act == "WITHDRAW":
+        if payload.amount_inr <= 0 or payload.amount_inr > acc.balance:
+            raise HTTPException(status_code=400, detail="Invalid withdraw amount")
+        acc.balance -= float(payload.amount_inr)
+    else:
+        raise HTTPException(status_code=400, detail="Invalid action. Use ADD, WITHDRAW, or RESET.")
+    db.commit()
+    return {
+        "status": "ok",
+        "balance_inr": round(acc.balance, 2),
+        "initial_balance_inr": round(acc.initial_balance, 2),
+    }
+
+
 @router.post("/api/markets/indian/paper/order")
 def indian_paper_order(
     payload: IndianPaperOrderRequest,
@@ -403,26 +580,38 @@ def indian_paper_order(
     qty = float(payload.lots * max(1, payload.lot_size))
     notional = qty * payload.entry_price
     brokerage = 20.0 + notional * 0.0005  # ₹20 flat + exchange/STT estimate
-    total_cost = notional + brokerage
+    order_side = (payload.side or "BUY").upper().strip()
+    if order_side not in ("BUY", "SELL"):
+        order_side = "BUY"
+    opt_type = (payload.option_type or "CE").upper().strip()
+    side_tag = f"{order_side}_{opt_type}"[:10]
 
-    if total_cost > acc.balance:
+    # For SELL, use realistic simulated margin (notional * 3.5 capped min ₹25k) OR credit premium if closing matching position
+    if order_side == "BUY":
+        required_cash = notional + brokerage
+    else:
+        required_cash = max(25000.0, notional * 3.5) + brokerage
+
+    if required_cash > acc.balance:
         raise HTTPException(
             status_code=400,
-            detail=f"Insufficient Indian Paper Balance (Required ₹{total_cost:,.2f}, Available ₹{acc.balance:,.2f})",
+            detail=f"Insufficient Indian Paper Balance (Required ₹{required_cash:,.2f}, Available ₹{acc.balance:,.2f})",
         )
 
-    acc.balance -= total_cost
+    acc.balance -= required_cash
     acc.fees_paid += brokerage
 
-    sl_price = payload.stop_loss if payload.stop_loss and payload.stop_loss > 0 else round(payload.entry_price * 0.85, 2)
-    tp_price = payload.take_profit if payload.take_profit and payload.take_profit > 0 else round(payload.entry_price * 1.25, 2)
+    default_sl = round(payload.entry_price * (0.85 if order_side == "BUY" else 1.25), 2)
+    default_tp = round(payload.entry_price * (1.25 if order_side == "BUY" else 0.70), 2)
+    sl_price = payload.stop_loss if payload.stop_loss and payload.stop_loss > 0 else default_sl
+    tp_price = payload.take_profit if payload.take_profit and payload.take_profit > 0 else default_tp
 
     order = Order(
         user_id=current_user.id,
         market_type="INDIAN",
         mode="PAPER",
         symbol=payload.symbol[:20],
-        side=f"BUY_{payload.option_type.upper()}"[:10],
+        side=side_tag,
         order_type="MARKET",
         status="FILLED",
         client_order_id=f"IN_{uuid.uuid4().hex[:16]}",
@@ -437,9 +626,11 @@ def indian_paper_order(
         raw_response_json={
             "index": payload.index_key,
             "strike": payload.strike,
-            "option_type": payload.option_type,
+            "option_type": opt_type,
+            "order_side": order_side,
             "expiry": payload.expiry,
             "lots": payload.lots,
+            "margin_locked": required_cash - brokerage,
         },
     )
     db.add(order)
@@ -448,7 +639,7 @@ def indian_paper_order(
         market_type="INDIAN",
         mode="PAPER",
         symbol=payload.symbol[:20],
-        side=f"BUY_{payload.option_type.upper()}"[:10],
+        side=side_tag,
         quantity=qty,
         entry_price=payload.entry_price,
         current_price=payload.entry_price,
@@ -498,14 +689,20 @@ def indian_paper_close(
         .filter(MarketPaperAccount.user_id == current_user.id, MarketPaperAccount.market_type == "INDIAN")
         .first()
     )
+    is_short = pos.side.upper().startswith("SELL")
+    notional_entry = pos.quantity * pos.entry_price
     proceeds = pos.quantity * exit_price
-    entry_fee = 20.0 + (pos.quantity * pos.entry_price) * 0.0005
+    entry_fee = 20.0 + notional_entry * 0.0005
     exit_fee = 20.0 + proceeds * 0.0008
-    gross_pnl = (exit_price - pos.entry_price) * pos.quantity
+    gross_pnl = (pos.entry_price - exit_price) * pos.quantity if is_short else (exit_price - pos.entry_price) * pos.quantity
     net_pnl = gross_pnl - entry_fee - exit_fee
 
     if acc:
-        acc.balance += max(0.0, proceeds - exit_fee)
+        if is_short:
+            margin_released = max(25000.0, notional_entry * 3.5)
+            acc.balance += max(0.0, margin_released + gross_pnl - exit_fee)
+        else:
+            acc.balance += max(0.0, proceeds - exit_fee)
         acc.realised_pnl += net_pnl
         acc.fees_paid += exit_fee
 

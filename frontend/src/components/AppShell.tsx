@@ -105,34 +105,33 @@ export default function AppShell({ children, title }: AppShellProps) {
   const brandInitial = brandName.charAt(0).toUpperCase();
 
   return (
-    <div className="min-h-screen text-[#edf5ff] flex">
+    <div className="min-h-screen text-slate-900 flex">
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/70 backdrop-blur-sm z-40 lg:hidden"
+          className="fixed inset-0 bg-slate-900/35 backdrop-blur-sm z-40 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      {/* Neural Trade Glassmorphic Sidebar */}
+      {/* Clean Light Fintech Sidebar */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 z-50 h-screen w-[250px] bg-[#080f1bd6] backdrop-blur-xl border-r border-[#1b2b40] px-4 py-6 flex flex-col transition-transform duration-200 ${
+        className={`fixed lg:sticky top-0 left-0 z-50 h-screen w-[250px] bg-white/95 backdrop-blur-xl border-r border-slate-200 px-4 py-6 flex flex-col transition-transform duration-200 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
       >
-        {/* Logo with orbiting ring */}
+        {/* Logo */}
         <div className="flex items-center justify-between px-2 pb-6">
           <div className="flex items-center gap-3">
-            <div className="relative w-9 h-9 rounded-[12px] grid place-items-center font-black text-lg text-[#07131c] bg-gradient-to-br from-[#5ef0c1] via-[#4b9eff] to-[#a58bff] shadow-[0_0_24px_rgba(78,185,255,0.28)]">
+            <div className="relative w-9 h-9 rounded-[12px] grid place-items-center font-black text-lg text-white bg-gradient-to-br from-emerald-500 via-sky-500 to-indigo-500 shadow-md shadow-sky-500/20">
               {brandInitial}
-              <span className="pointer-events-none absolute -inset-1 rounded-[15px] border border-[#69dfff55] animate-orbit-slow" />
             </div>
             <div>
-              <div className="text-xs font-bold tracking-[1.6px] uppercase text-[#edf5ff]">{brandName}</div>
-              <div className="text-[9px] tracking-[1.8px] text-[#7990ac] mt-0.5">INTELLIGENCE TERMINAL</div>
+              <div className="text-xs font-bold tracking-[1.4px] uppercase text-slate-900">{brandName}</div>
+              <div className="text-[9px] tracking-[1.6px] text-slate-500 mt-0.5">INTELLIGENCE TERMINAL</div>
             </div>
           </div>
-          <button className="lg:hidden text-[#8294ad] hover:text-white" onClick={() => setSidebarOpen(false)}>
+          <button className="lg:hidden text-slate-500 hover:text-slate-900" onClick={() => setSidebarOpen(false)}>
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -141,7 +140,7 @@ export default function AppShell({ children, title }: AppShellProps) {
         <nav className="flex-1 overflow-y-auto space-y-4 pr-1">
           {sections.map((sec) => (
             <div key={sec}>
-              <div className="px-3 pb-1.5 text-[9px] font-semibold uppercase tracking-[1.8px] text-[#637994]">
+              <div className="px-3 pb-1.5 text-[9px] font-semibold uppercase tracking-[1.8px] text-slate-400">
                 {sec}
               </div>
               <div className="space-y-1">
@@ -152,15 +151,15 @@ export default function AppShell({ children, title }: AppShellProps) {
                       key={item.href}
                       href={item.href}
                       onClick={() => setSidebarOpen(false)}
-                      className={`relative flex items-center justify-between px-3 py-2 rounded-[10px] text-xs font-medium border transition-all duration-200 ${
+                      className={`relative flex items-center justify-between px-3 py-2 rounded-[10px] text-xs font-medium border transition-all duration-150 ${
                         active
-                          ? "text-[#f2fbff] bg-gradient-to-r from-[#16344a] to-[#17243b] border-[#284d64] shadow-[inset_2px_0_#54f0bd,0_7px_25px_rgba(0,0,0,0.14)]"
-                          : "text-[#91a3bb] border-transparent hover:text-[#eaf5ff] hover:bg-[#13243a] hover:translate-x-0.5"
+                          ? "text-sky-700 bg-sky-50 border-sky-200 font-semibold shadow-sm"
+                          : "text-slate-600 border-transparent hover:text-slate-900 hover:bg-slate-100"
                       }`}
                     >
                       <span>{item.label}</span>
                       {active && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#54f0bd] shadow-[0_0_10px_#54f0bd]" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                       )}
                     </Link>
                   );
@@ -172,13 +171,13 @@ export default function AppShell({ children, title }: AppShellProps) {
 
         {/* Sidebar Foot Engine Card */}
         <div className="mt-4 space-y-2">
-          <div className="rounded-[13px] border border-[#234458] bg-gradient-to-br from-[#102b32] to-[#101b2b] p-3">
-            <div className="flex items-center text-[11px] font-semibold text-[#edf5ff]">
+          <div className="rounded-[13px] border border-emerald-200 bg-emerald-50/70 p-3">
+            <div className="flex items-center text-[11px] font-semibold text-slate-800">
               <span
                 className={`inline-block w-2 h-2 rounded-full mr-2 ${
                   summary?.bot_status === "RUNNING"
-                    ? "bg-[#54f0bd] animate-nt-pulse"
-                    : "bg-[#f8c66b]"
+                    ? "bg-emerald-500 animate-pulse"
+                    : "bg-amber-500"
                 }`}
               />
               {summary?.bot_status === "RUNNING"
@@ -187,7 +186,7 @@ export default function AppShell({ children, title }: AppShellProps) {
                   : "Simulation engine active"
                 : `Engine ${summary?.bot_status || "PAUSED"}`}
             </div>
-            <p className="text-[10px] text-[#829bb0] mt-1.5 leading-relaxed">
+            <p className="text-[10px] text-slate-600 mt-1.5 leading-relaxed">
               {summary?.selected_wallet === "BINANCE"
                 ? "Connected Binance Wallet · Spot-only guardrails"
                 : "Demo environment · Virtual INR/USDT balance"}
@@ -199,7 +198,7 @@ export default function AppShell({ children, title }: AppShellProps) {
               clearToken();
               router.push("/login");
             }}
-            className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs text-[#8294ad] hover:text-[#ff718e] hover:bg-[#13243a]"
+            className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs text-slate-500 hover:text-rose-600 hover:bg-rose-50"
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign Out
@@ -209,23 +208,23 @@ export default function AppShell({ children, title }: AppShellProps) {
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky Glass Topbar */}
-        <header className="min-h-[68px] sticky top-0 z-30 bg-[#0a1322b8] backdrop-blur-xl border-b border-[#1b2b40] px-4 md:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        {/* Sticky Clean Topbar */}
+        <header className="min-h-[68px] sticky top-0 z-30 bg-white/90 backdrop-blur-xl border-b border-slate-200 px-4 md:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
-              className="lg:hidden p-1.5 rounded-lg border border-[#2a405c] bg-[#14243a] text-[#cfe0f4]"
+              className="lg:hidden p-1.5 rounded-lg border border-slate-300 bg-white text-slate-700"
               onClick={() => setSidebarOpen(true)}
             >
               <Menu className="w-4 h-4" />
             </button>
-            <div className="text-xs text-[#7186a1]">
-              Terminal &nbsp;/&nbsp; <b className="text-[#e8f2ff] font-semibold">{title || "Overview"}</b>
+            <div className="text-xs text-slate-500">
+              Terminal &nbsp;/&nbsp; <b className="text-slate-900 font-semibold">{title || "Overview"}</b>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Persistent Global Market Switcher */}
-            <div className="flex items-center rounded-full border border-[#29415b] bg-[#0b1624] p-0.5 text-[10px]">
+            <div className="flex items-center rounded-full border border-slate-200 bg-slate-100 p-0.5 text-[10px]">
               {(
                 [
                   { key: "INDIAN", label: "Indian Market" },
@@ -238,10 +237,10 @@ export default function AppShell({ children, title }: AppShellProps) {
                   type="button"
                   disabled={actionBusy}
                   onClick={() => handleMarketSwitch(m.key)}
-                  className={`px-2.5 py-1 rounded-full font-semibold transition-all ${
+                  className={`px-3 py-1 rounded-full font-semibold transition-all ${
                     activeMarket === m.key
-                      ? "bg-[#16344a] text-[#5ef0c1] border border-[#2e698a]"
-                      : "text-[#8294ad] hover:text-white"
+                      ? "bg-white text-sky-700 border border-sky-200 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   {m.label}
@@ -301,8 +300,8 @@ export default function AppShell({ children, title }: AppShellProps) {
                 </button>
               </div>
             ) : (
-              <div className="px-2.5 py-1 rounded-full border border-[#3a4f6b] bg-[#101e30] text-[10px] font-semibold text-[#f8c66b]">
-                {activeMarket === "INDIAN" ? "PAPER TRADING (INR)" : "PAPER TRADING (USD)"}
+              <div className="px-2.5 py-1 rounded-full border border-amber-300 bg-amber-50 text-[10px] font-semibold text-amber-800">
+                {activeMarket === "INDIAN" ? "DEMO / PAPER (INR)" : "DEMO / PAPER (USD)"}
               </div>
             )}
 
@@ -311,7 +310,7 @@ export default function AppShell({ children, title }: AppShellProps) {
               <button
                 disabled={actionBusy}
                 onClick={() => triggerEmergency("RESUME_BOT", false)}
-                className="px-3 py-1.5 rounded-[9px] text-[11px] font-semibold bg-gradient-to-r from-[#1e9d87] to-[#287fc5] text-white shadow-[0_6px_20px_rgba(28,156,135,0.35)] flex items-center gap-1"
+                className="px-3 py-1.5 rounded-[9px] text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm flex items-center gap-1"
               >
                 <Play className="w-3 h-3" /> Resume Engine
               </button>
@@ -319,7 +318,7 @@ export default function AppShell({ children, title }: AppShellProps) {
               <button
                 disabled={actionBusy}
                 onClick={() => triggerEmergency("PAUSE_BOT", false)}
-                className="px-3 py-1.5 rounded-[9px] text-[11px] font-medium border border-[#2a405c] bg-[#14243a] text-[#cfe0f4] hover:border-[#5c88ae] flex items-center gap-1"
+                className="px-3 py-1.5 rounded-[9px] text-[11px] font-medium border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 flex items-center gap-1"
               >
                 <Pause className="w-3 h-3" /> Pause Engine
               </button>
@@ -328,7 +327,7 @@ export default function AppShell({ children, title }: AppShellProps) {
             <button
               disabled={actionBusy}
               onClick={() => setConfirmAction("EMERGENCY_STOP_ALL")}
-              className="px-3 py-1.5 rounded-[9px] text-[11px] font-semibold border border-[#703447] bg-[#351b2a] text-[#ff9aac] hover:border-[#ff718e] flex items-center gap-1"
+              className="px-3 py-1.5 rounded-[9px] text-[11px] font-semibold border border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 flex items-center gap-1"
             >
               <AlertOctagon className="w-3 h-3" /> Emergency Stop
             </button>
@@ -341,7 +340,7 @@ export default function AppShell({ children, title }: AppShellProps) {
         </main>
 
         {/* Sticky Mobile Bottom Nav (Safe-Area Aware) */}
-        <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#080f1bf5] backdrop-blur-xl border-t border-[#1b2b40] px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] flex items-center justify-around">
+        <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200 px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] flex items-center justify-around">
           {[
             { label: "Home", href: "/", icon: Home },
             { label: "Markets", href: "/market", icon: TrendingUp },
@@ -356,7 +355,7 @@ export default function AppShell({ children, title }: AppShellProps) {
                 key={tab.href}
                 href={tab.href}
                 className={`flex flex-col items-center justify-center min-w-[54px] py-1 px-1 rounded-lg text-[10px] font-medium transition-colors ${
-                  active ? "text-[#54f0bd]" : "text-[#8294ad] hover:text-white"
+                  active ? "text-sky-600 font-semibold" : "text-slate-500 hover:text-slate-900"
                 }`}
               >
                 <Icon className="w-4 h-4 mb-0.5" />
@@ -369,26 +368,26 @@ export default function AppShell({ children, title }: AppShellProps) {
 
       {/* Confirmation Modal */}
       {confirmAction && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="nt-card max-w-md w-full p-5 space-y-4 border-[#703447]">
-            <div className="flex items-center gap-2 text-[#ff718e] font-semibold text-sm">
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="nt-card max-w-md w-full p-5 space-y-4 border-rose-200">
+            <div className="flex items-center gap-2 text-rose-600 font-semibold text-sm">
               <ShieldAlert className="w-5 h-5" />
               Confirm Emergency Action
             </div>
-            <p className="text-xs text-[#a8bad0] leading-relaxed">
-              Executing <span className="font-semibold text-white">{confirmAction}</span> will immediately halt all new entries and pause the engine while preserving protective stop-loss orders on open positions.
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Executing <span className="font-semibold text-slate-900">{confirmAction}</span> will immediately halt all new entries and pause the engine while preserving protective stop-loss orders on open positions.
             </p>
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setConfirmAction(null)}
-                className="px-3 py-1.5 rounded-lg text-xs border border-[#2a405c] bg-[#14243a] text-[#cfe0f4]"
+                className="px-3 py-1.5 rounded-lg text-xs border border-slate-300 bg-white text-slate-700"
               >
                 Cancel
               </button>
               <button
                 disabled={actionBusy}
                 onClick={() => triggerEmergency(confirmAction, true)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#ff718e] text-[#080d18]"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white"
               >
                 Confirm & Execute
               </button>
